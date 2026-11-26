@@ -5985,7 +5985,7 @@ export default function App(){
                   <thead><TableHeader cols={["Cliente","Servicio pagado","Resta","Próximo pago","Notas","Acciones"]} t={t}/></thead>
                   <tbody>
                     {deudPag.rows.map(c=>{
-                      const {dias,fecha}=cronogramaDeuda(c,ingresos);
+                      const {dias}=cronogramaDeuda(c,ingresos);
                       const deudaVencida=dias!=null&&dias<0;
                       return(
                       <tr key={c.id}>
@@ -5999,7 +5999,6 @@ export default function App(){
                             border:`1px solid ${deudaVencida?"#fecdca":t.cardBorder}`}}>
                             {etiquetaCronogramaDeuda(dias)}
                           </span>
-                          {fecha&&<div style={{fontSize:11,color:t.textMuted,marginTop:4}}>{formatDate(fecha)}</div>}
                         </td>
                         <td style={S.td}>{c.notas||"-"}</td>
                         <td style={S.td}>
