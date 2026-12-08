@@ -2234,7 +2234,7 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
         <Field label="Servicio" t={t}>
           <select style={S.input} value={form.servicio} onChange={e=>{const s=e.target.value;const sinEmail=["clases","publicidad"].includes(normalizeServicio(s));setForm({...form,servicio:s,monto:svcAmount(s),duracion_dias:svcDuration(s),email:sinEmail?"":form.email,deuda_restante:normalizeServicio(s)==="anual"?form.deuda_restante:0});}}>
             {!isOmaha(originalServicio)&&<><option value="mensual">Plan trader</option><option value="anual">Plan inversor</option><option value="clases">Clases</option><option value="publicidad">Publicidad</option></>}
-            {(!isModal&&omahaEnabled||isOmaha(originalServicio))&&<><option value="omaha_gold">Omaha Gold</option><option value="omaha_platinum">Omaha Platinum</option></>}
+            {(!isModal||isOmaha(originalServicio))&&<><option value="omaha_gold">Omaha Gold</option><option value="omaha_platinum">Omaha Platinum</option></>}
           </select>
         </Field>
         {/* Email solo para planes — clases no lo necesita */}
@@ -2277,9 +2277,10 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
           <input style={S.input} placeholder="Observaciones opcionales" value={form.notas} onChange={e=>setForm({...form,notas:e.target.value})}/>
         </Field>
       </div>
+      {isOmaha(form.servicio)&&!omahaEnabled&&<div role="status" style={{marginTop:16,color:t.textMuted,fontSize:13}}>Omaha One: integración pendiente de activación. Podés consultar el plan, pero todavía no registrar ventas.</div>}
       <div style={{marginTop:24,display:"flex",justifyContent:"flex-end",gap:10,paddingTop:18,borderTop:`1px solid ${t.tdBorder}`}}>
         {isModal&&<button onClick={onCancelar} style={btn(false)}>Cancelar</button>}
-        <button style={btn(false,true)} onClick={onGuardar}>{guardando?"Guardando...":isModal?"Confirmar renovación":"Guardar cliente"}</button>
+        <button disabled={guardando||(isOmaha(form.servicio)&&!omahaEnabled)} style={{...btn(false,true),opacity:guardando||(isOmaha(form.servicio)&&!omahaEnabled)?0.55:1}} onClick={onGuardar}>{guardando?"Guardando...":isModal?"Confirmar renovación":"Guardar cliente"}</button>
       </div>
     </div>
   );
