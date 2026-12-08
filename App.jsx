@@ -351,7 +351,7 @@ function computeClient(c){
 // ─── Analytics ───────────────────────────────────────────────────────────────
 function buildDailySeriesForMonth(ingresos,year,month){
   const end=new Date(year,month+1,0);
-  const rows=Array.from({length:end.getDate()},(_,i)=>({day:i+1,label:String(i+1).padStart(2,"0"),total:0,mensual:0,anual:0,clases:0,publicidad:0,ventas:0}));
+  const rows=Array.from({length:end.getDate()},(_,i)=>({day:i+1,label:String(i+1).padStart(2,"0"),total:0,mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,ventas:0}));
   ingresos.forEach(i=>{
     if(!i.fecha_pago)return;
     const d=parseISODate(i.fecha_pago);
@@ -365,7 +365,7 @@ function buildDailySeriesForMonth(ingresos,year,month){
   return rows;
 }
 function buildBreakdown(arr){
-  const b={mensual:0,anual:0,clases:0,publicidad:0};
+  const b={mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0};
   arr.forEach(i=>{const servicio=normalizeServicio(i.servicio);if(b[servicio]!==undefined)b[servicio]+=safeNum(i.monto);});
   return b;
 }
@@ -1514,7 +1514,7 @@ function ClienteDetailModal({cliente,ingresos,allClientes,userEmail,onClose,onAb
           <div style={{marginBottom:20}}>
             <div style={{fontSize:11,color:t.textMuted,fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",marginBottom:8}}>Servicios activos</div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-              {mismoNombre.filter(c=>["mensual","anual"].includes(normalizeServicio(c.servicio))).map(c=>(
+              {mismoNombre.filter(c=>isCurso(c.servicio)||isOmaha(c.servicio)).map(c=>(
                 <div key={c.id} style={{padding:"8px 14px",borderRadius:10,background:t.dark?"#0d1526":"#f8f6f3",border:`1px solid ${t.cardBorder}`,fontSize:13}}>
                   <span style={{fontWeight:700,color:t.accent}}>{svcLabel(c.servicio)}</span>
                   <span style={{color:t.textMuted,marginLeft:8}}>{c.vencimiento?`vence ${formatDate(c.vencimiento)}`:""}</span>
@@ -1855,7 +1855,7 @@ function BarList({items,t}){
 
 function BreakdownCard({title,breakdown,t}){
   const S=makeS(t);
-  const items=[{key:"mensual",label:"Plan trader"},{key:"anual",label:"Plan inversor"},{key:"clases",label:"Clases"},{key:"publicidad",label:"Publicidad"}];
+  const items=[{key:"mensual",label:"Plan trader"},{key:"anual",label:"Plan inversor"},{key:"omaha_gold",label:"Omaha Gold"},{key:"omaha_platinum",label:"Omaha Platinum"},{key:"clases",label:"Clases"},{key:"publicidad",label:"Publicidad"}];
   return(
     <div style={S.card}>
       <h3 style={{marginTop:0,color:t.text,fontWeight:700,fontSize:16,marginBottom:18}}>{title}</h3>
@@ -1927,7 +1927,7 @@ function LineChart({ingresos,t,selectedMonth,onMonthChange}){
 function PieChart({breakdown,title,t}){
   const S=makeS(t);
   const[hov,setHov]=useState(null);
-  const slices=[{key:"mensual",label:"Plan trader",color:t.accent},{key:"anual",label:"Plan inversor",color:"#5b8dee"},{key:"clases",label:"Clases",color:"#34d399"},{key:"publicidad",label:"Publicidad",color:"#f97316"}];
+  const slices=[{key:"mensual",label:"Plan trader",color:t.accent},{key:"anual",label:"Plan inversor",color:"#5b8dee"},{key:"omaha_gold",label:"Omaha Gold",color:"#c6a14b"},{key:"omaha_platinum",label:"Omaha Platinum",color:"#94a3b8"},{key:"clases",label:"Clases",color:"#34d399"},{key:"publicidad",label:"Publicidad",color:"#f97316"}];
   const total=slices.reduce((a,s)=>a+safeNum(breakdown[s.key]),0);
   if(total===0)return(<div style={S.card}><h3 style={{marginTop:0,color:t.text,fontWeight:700,fontSize:16,marginBottom:12}}>{title}</h3><div style={{color:t.textMuted}}>Sin datos disponibles.</div></div>);
   const CX=90,CY=90,R=72,RI=40;let angle=-Math.PI/2;
@@ -2197,7 +2197,7 @@ function CriticosPanel({titulo,badgeBg,badgeColor,clientes,rows,page,totalPages,
 }
 
 // ─── ClienteForm ─────────────────────────────────────────────────────────────
-function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando,isModal=false,t}){
+function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando,isModal=false,omahaEnabled=false,originalServicio=null,t}){
   const S=makeS(t);const btn=makeBtn(t);
   const {backdropProps,modalProps}=useSafeBackdropClose(onCancelar,isModal);
   const isClases=normalizeServicio(form.servicio)==="clases";
@@ -2226,23 +2226,21 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
         {/* Servicio al lado del nombre — así el usuario elige clases antes de ver el campo email */}
         <Field label="Servicio" t={t}>
           <select style={S.input} value={form.servicio} onChange={e=>{const s=e.target.value;const sinEmail=["clases","publicidad"].includes(normalizeServicio(s));setForm({...form,servicio:s,monto:svcAmount(s),duracion_dias:svcDuration(s),email:sinEmail?"":form.email,deuda_restante:normalizeServicio(s)==="anual"?form.deuda_restante:0});}}>
-            <option value="mensual">Plan trader</option>
-            <option value="anual">Plan inversor</option>
-            <option value="clases">Clases</option>
-            <option value="publicidad">Publicidad</option>
+            {!isOmaha(originalServicio)&&<><option value="mensual">Plan trader</option><option value="anual">Plan inversor</option><option value="clases">Clases</option><option value="publicidad">Publicidad</option></>}
+            {(!isModal&&omahaEnabled||isOmaha(originalServicio))&&<><option value="omaha_gold">Omaha Gold</option><option value="omaha_platinum">Omaha Platinum</option></>}
           </select>
         </Field>
         {/* Email solo para planes — clases no lo necesita */}
         {!isClases&&!isPublicidad&&(
           <Field label="Email" t={t}>
-            <input style={S.input} placeholder="correo@ejemplo.com" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/>
+            <input style={S.input} placeholder="correo@ejemplo.com" readOnly={isModal&&isOmaha(originalServicio)} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/>
           </Field>
         )}
         <Field label={isPublicidad?"Fecha de pago":isModal?"Fecha de renovación":"Fecha de inicio"} t={t}>
           <input type="date" style={{...S.input,colorScheme:t.dark?"dark":"light",WebkitAppearance:t.dark?"none":undefined,appearance:t.dark?"none":undefined}} value={form.fecha_inicio} onChange={e=>setForm({...form,fecha_inicio:e.target.value})}/>
         </Field>
         <Field label="Monto (USD)" t={t}>
-          <input type="number" style={S.input} placeholder="0" value={form.monto} onChange={e=>setForm({...form,monto:e.target.value})}/>
+          <input type="number" style={S.input} placeholder="0" readOnly={isOmaha(form.servicio)} value={form.monto} onChange={e=>setForm({...form,monto:e.target.value})}/>
         </Field>
         <Field label="Método de pago" t={t}>
           <select style={S.input} value={metodoPagoValido(form.metodo_pago)} onChange={e=>setForm({...form,metodo_pago:e.target.value})}>
@@ -2252,7 +2250,7 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
         </Field>
         {!isClases&&!isPublicidad&&(
           <Field label="Duración (días)" t={t}>
-            <input type="number" style={S.input} placeholder="30" value={form.duracion_dias} onChange={e=>setForm({...form,duracion_dias:e.target.value})}/>
+            <input type="number" style={S.input} placeholder="30" readOnly={isOmaha(form.servicio)} value={form.duracion_dias} onChange={e=>setForm({...form,duracion_dias:e.target.value})}/>
           </Field>
         )}
         <Field label="Recibe la venta" t={t}>
@@ -2878,6 +2876,8 @@ function HistorialView({t}){
 // ─── Componente principal ─────────────────────────────────────────────────────
 export default function App(){
   const[user,setUser]=useState(null);
+  const[omahaStatus,setOmahaStatus]=useState({enabled:false,memberships:[]});
+  useEffect(()=>{if(!user){setOmahaStatus({enabled:false,memberships:[]});return;}let live=true;const load=async()=>{const{data,error}=await supabase.rpc("omaha_status");if(live&&!error&&data)setOmahaStatus(data);};load();const timer=setInterval(load,15000);return()=>{live=false;clearInterval(timer);};},[user?.id]);
   const[emailLogin,setEmailLogin]=useState("");
   const[password,setPassword]=useState("");
   const[showPwd,setShowPwd]=useState(false);
@@ -3497,7 +3497,21 @@ export default function App(){
     return matches.find(c=>normalizeServicio(c.servicio)===servicioNorm) || null;
   }
 
+  async function guardarVentaOmaha(f,clientId=null,fecha=null){
+    if(!omahaStatus.enabled){toast.error("Integración Omaha aún no habilitada");return false;}
+    const v=validateForm(f);if(!v)return false;
+    const plan=normalizeServicio(f.servicio);const amount=svcAmount(plan);
+    if(!isOmaha(plan)||Number(f.monto)!==amount){toast.error("Importe de Omaha inválido");return false;}
+    const paid=fecha||fechaIngresoDesdeFormulario(f);const seller=f.vendedor||"";const key=`omaha:${v.email}:${plan}:${paid}`;
+    if(actionLocks.current.has(key))return false;actionLocks.current.add(key);
+    try{const ingreso=buildIng(clientId,v.nombre,v.email,plan,amount,paid,f.notas,{recibe:seller||"Cristian",pendiente:ventaPendienteTransferencia(seller)},f.metodo_pago);
+      const {data,error}=await supabase.rpc("omaha_sale",{p_request:crypto.randomUUID(),p_client_id:clientId,p_name:v.nombre,p_email:v.email,p_plan:plan,p_paid:paid,p_amount:amount,p_notes:f.notas||"",p_income_notes:ingreso.notas,p_seller:seller});
+      if(error||!data?.cliente){toast.error(error?.message||"No se pudo registrar la venta Omaha");return false;}
+      toast.success(data.duplicate?"Venta Omaha ya registrada: sin duplicar":"Venta Omaha registrada. Acceso pendiente de confirmación.");await refetch();const status=await supabase.rpc("omaha_status");if(status.data)setOmahaStatus(status.data);return true;
+    }catch(e){toast.error("No se pudo confirmar la venta Omaha");return false;}finally{actionLocks.current.delete(key);}
+  }
   async function guardarCliente(){
+    if(isOmaha(form.servicio)){setGuardando(true);try{if(await guardarVentaOmaha(form)){setShowForm(false);setForm(FORM_DEF);}}finally{setGuardando(false);}return;}
     const v=validateForm(form);if(!v)return;
     setGuardando(true);
     try{
@@ -3562,6 +3576,8 @@ export default function App(){
   }
 
   async function guardarRenovacion(){
+    const original=clientes.find(c=>String(c.id)===String(renovarForm.id));
+    if(isOmaha(original?.servicio)||isOmaha(renovarForm.servicio)){if(!isOmaha(original?.servicio)||!isOmaha(renovarForm.servicio)){toast.error("Los cursos y Omaha se registran por separado");return;}setRenovando(true);try{if(await guardarVentaOmaha(renovarForm,renovarForm.id,toISODate(getToday())))setShowRenovar(false);}finally{setRenovando(false);}return;}
     const v=validateForm(renovarForm);if(!v)return;
     setRenovando(true);
     try{
@@ -3604,6 +3620,7 @@ export default function App(){
     }
   }
   async function renovarRapido(cliente, vendedor="", montoCustom, fechaCustom=null, metodoPago=""){
+    if(isOmaha(cliente.servicio)){await guardarVentaOmaha({...cliente,vendedor,monto:montoCustom??svcAmount(cliente.servicio),metodo_pago:metodoPago,fecha_inicio:dateOnly(fechaCustom)||toISODate(getToday()),duracion_dias:svcDuration(cliente.servicio)},cliente.id,dateOnly(fechaCustom)||toISODate(getToday()));return;}
     const today=getToday();
     const fechaRenovacion=dateOnly(fechaCustom)||toISODate(today);
     const servicio=normalizeServicio(cliente.servicio);
@@ -3657,6 +3674,7 @@ export default function App(){
   }
 
   async function eliminarClienteConfirmado(cliente){
+    if(isOmaha(cliente.servicio)){const{error}=await supabase.rpc("omaha_baja",{p_client_id:cliente.id});if(error){toast.error(error.message);return;}setClienteDetalle(null);toast.success("Baja Omaha registrada. Revocación pendiente de confirmación.");await refetch();return;}
     // Baja operativa sin borrar el registro real: conserva el mismo ID y mantiene ligados
     // ingresos, clases, notas e historial para cuando la persona vuelva.
     const fechaHoy=toISODate(getToday());
@@ -3674,6 +3692,7 @@ export default function App(){
   }
 
   async function eliminarIngreso(id){
+    if(isOmaha(ingresos.find(i=>i.id===id)?.servicio)){toast.error("Los ingresos Omaha requieren una corrección comercial específica.");return;}
     const ing=ingresos.find(i=>i.id===id);
     const movimientosCajaRelacionados=(cajaMovimientos||[]).filter(m=>{
       const d=m?.detalle||{};
@@ -3751,6 +3770,7 @@ export default function App(){
     toast.success(rollbackInfo?"Ingreso eliminado, caja actualizada y renovación revertida":"Ingreso eliminado y caja actualizada");
   }
   async function editarMontoIngreso(id,nuevoMonto){
+    if(isOmaha(ingresos.find(i=>i.id===id)?.servicio)){toast.error("El importe de una venta Omaha está protegido.");return;}
     const montoNuevo=safeNum(nuevoMonto);
     if(!montoNuevo||montoNuevo<=0){toast.error("Ingresá un monto válido");return;}
     const ing=ingresos.find(i=>String(i.id)===String(id));
@@ -3884,6 +3904,7 @@ export default function App(){
   }
 
   async function cambiarEstado(id,value){
+    if(isOmaha(clientes.find(c=>c.id===id)?.servicio)){toast.error("Usá renovación o baja de Omaha.");return;}
     // Actualización optimista — cambia en pantalla de inmediato sin destello
     setClientes(prev=>prev.map(c=>c.id===id?{...c,estado_manual:value}:c));
     const{error}=await supabase.from("clientes").update({estado_manual:value}).eq("id",id);
@@ -3928,6 +3949,7 @@ export default function App(){
     setClientes(prev => prev.map(c => c.id === id ? {...c, nombre: nuevoNombre.trim()} : c));
   }
   async function actualizarVencimiento(id, nuevaFecha) {
+    if(isOmaha(clientes.find(c=>c.id===id)?.servicio)){fetchClientes();return;}
     if (!nuevaFecha) return;
     const {error} = await supabase.from("clientes").update({fecha_vencimiento: nuevaFecha}).eq("id", id);
     if (error) { toast.error("No se pudo actualizar el vencimiento"); return; }
@@ -4825,13 +4847,15 @@ export default function App(){
     ingresosDesdeMarzo.forEach(i=>{
       if(!i.fecha_pago)return;
       const key=monthKey(i.fecha_pago);
-      if(!map.has(key))map.set(key,{key,mensual:0,anual:0,clases:0,publicidad:0,total:0,vM:0,vA:0,vC:0,vP:0});
+      if(!map.has(key))map.set(key,{key,mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,total:0,vM:0,vA:0,vC:0,vP:0,vG:0,vO:0});
       const r=map.get(key);const m=Number(i.monto||0);
       const servicio=normalizeServicio(i.servicio);
       if(servicio==="mensual"){r.mensual+=m;r.vM++;}
       else if(servicio==="anual"){r.anual+=m;r.vA++;}
       else if(servicio==="clases"){r.clases+=m;r.vC++;}
       else if(servicio==="publicidad"){r.publicidad+=m;r.vP++;}
+      else if(servicio==="omaha_gold"){r.omaha_gold+=m;r.vG++;}
+      else if(servicio==="omaha_platinum"){r.omaha_platinum+=m;r.vO++;}
       r.total+=m;
     });
     return Array.from(map.values()).sort((a,b)=>a.key.localeCompare(b.key));
@@ -5354,7 +5378,7 @@ export default function App(){
       )}
       {pagoCliente&&<PagoModal cliente={pagoCliente} onClose={()=>setPagoCliente(null)} onConfirm={registrarPagoParcial} t={t}/>}
       {deudaCliente&&<DeudaModal cliente={deudaCliente} onClose={()=>setDeudaCliente(null)} onConfirm={actualizarDeudaCliente} t={t}/>}
-      {showRenovar&&<ClienteForm title="Renovar cliente" subtitle="Actualizar plan y registrar nuevo ingreso" form={renovarForm} setForm={setRenovarForm} onGuardar={guardarRenovacion} onCancelar={()=>setShowRenovar(false)} guardando={renovando} isModal t={t}/>}
+      {showRenovar&&<ClienteForm title="Renovar cliente" subtitle="Actualizar plan y registrar nuevo ingreso" form={renovarForm} setForm={setRenovarForm} onGuardar={guardarRenovacion} onCancelar={()=>setShowRenovar(false)} guardando={renovando} isModal originalServicio={clientes.find(c=>String(c.id)===String(renovarForm.id))?.servicio} omahaEnabled={omahaStatus.enabled} t={t}/>}
 
       <div style={{maxWidth:1440,margin:"0 auto",padding:"30px 36px 52px"}} className="sc-pad">
 
@@ -5389,7 +5413,7 @@ export default function App(){
 
         {showForm&&(
           <div style={{marginBottom:24}}>
-            <ClienteForm title="Alta de cliente" form={form} setForm={setForm} onGuardar={guardarCliente} onCancelar={()=>setShowForm(false)} guardando={guardando} t={t}/>
+            <ClienteForm title="Alta de cliente" form={form} setForm={setForm} onGuardar={guardarCliente} onCancelar={()=>setShowForm(false)} guardando={guardando} omahaEnabled={omahaStatus.enabled} t={t}/>
           </div>
         )}
 
@@ -5557,7 +5581,7 @@ export default function App(){
             {(()=>{
               const hoy=getToday();
               const data=resumenConTrend.map(r=>{
-                const ventasMes=(r.vM||0)+(r.vA||0)+(r.vC||0)+(r.vP||0);
+                const ventasMes=(r.vM||0)+(r.vA||0)+(r.vC||0)+(r.vP||0)+(r.vG||0)+(r.vO||0);
                 // Para el mes actual usar días transcurridos, para meses pasados usar días del mes.
                 const [y,m]=r.key.split("-");
                 const esMesActual=r.key===graphMonth;
@@ -5687,7 +5711,7 @@ export default function App(){
                         <div style={{height:8,background:t.barBg,borderRadius:999,overflow:"hidden"}}>
                           <div style={{width:`${pct}%`,height:"100%",background:t.accentGrad,borderRadius:999}}/>
                         </div>
-                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP}</div>
+                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP} · Gold: {r.vG} · Platinum: {r.vO}</div>
                       </div>
                     );
                   })}
@@ -5866,6 +5890,8 @@ export default function App(){
                   ["Vencidos","vencido","#ef4444"],
                   ["Plan trader","mensual",t.accent],
                   ["Plan inversor","anual","#5b8dee"],
+                  ["Omaha Gold","omaha_gold","#c6a14b"],
+                  ["Omaha Platinum","omaha_platinum","#94a3b8"],
                   ["Clases","clases","#a78bfa"],
                   ["Publicidad","publicidad","#f97316"],
                 ].map(([label,val,color])=>(
@@ -5903,16 +5929,16 @@ export default function App(){
                         {/* Email editable */}
                         <td style={S.td}>
                           <div style={{display:"flex",alignItems:"center",gap:6}}>
-                            <input value={c.email||""} onFocus={e=>{e.currentTarget.dataset.emailAnterior=c.email||"";}} onChange={e=>setClientes(prev=>prev.map(cl=>cl.id===c.id?{...cl,email:e.target.value}:cl))} onBlur={e=>actualizarEmail(c.id,e.target.value,e.currentTarget.dataset.emailAnterior||"")}
+                            <input readOnly={isOmaha(c.servicio)} value={c.email||""} onFocus={e=>{e.currentTarget.dataset.emailAnterior=c.email||"";}} onChange={e=>setClientes(prev=>prev.map(cl=>cl.id===c.id?{...cl,email:e.target.value}:cl))} onBlur={e=>actualizarEmail(c.id,e.target.value,e.currentTarget.dataset.emailAnterior||"")}
                               style={{flex:1,padding:"6px 10px",borderRadius:8,border:`1px solid ${t.inputBorder}`,fontSize:13,boxSizing:"border-box",background:t.inputBg,color:t.inputText}}/>
                             {emailSaved===c.id&&<span style={{fontSize:11,color:"#22c55e",fontWeight:700,whiteSpace:"nowrap"}}>✓</span>}
                           </div>
                         </td>
-                        <td style={S.td}>{svcLabel(c.servicio)}</td>
+                        <td style={S.td}>{svcLabel(c.servicio)}{isOmaha(c.servicio)&&<div style={{fontSize:11,color:t.textMuted}}>{({pending:"Sincronización pendiente",applied:"Acceso sincronizado",attention:"Requiere revisión",superseded:"Evento reemplazado"})[omahaStatus.memberships?.find(m=>String(m.customer_id)===String(c.id))?.state]||"Sin estado de sincronización"}</div>}</td>
                         {/* Vencimiento editable */}
                         <td style={S.td}>
                           {c.servicio==="clases"?"-":(
-                            <input type="date" value={c.vencimiento||""} onChange={e=>setClientes(prev=>prev.map(cl=>cl.id===c.id?{...cl,fecha_vencimiento:e.target.value,vencimiento:e.target.value}:cl))} onBlur={e=>actualizarVencimiento(c.id,e.target.value)}
+                            <input readOnly={isOmaha(c.servicio)} type="date" value={c.vencimiento||""} onChange={e=>setClientes(prev=>prev.map(cl=>cl.id===c.id?{...cl,fecha_vencimiento:e.target.value,vencimiento:e.target.value}:cl))} onBlur={e=>actualizarVencimiento(c.id,e.target.value)}
                               style={{padding:"5px 8px",borderRadius:8,border:`1px solid ${t.inputBorder}`,fontSize:12,background:t.inputBg,color:t.inputText,width:130,colorScheme:t.dark?"dark":"light",WebkitAppearance:t.dark?"none":undefined,appearance:t.dark?"none":undefined}}/>
                           )}
                         </td>
@@ -6126,13 +6152,13 @@ export default function App(){
                 <h3 style={{marginTop:0,color:t.text,fontWeight:800,fontSize:18,marginBottom:16}}>Resumen mensual</h3>
                 <div className="sc-table-wrap" style={{overflowX:"auto"}}>
                   <table style={S.table}>
-                    <thead><TableHeader cols={["Mes","Plan trader","Plan inversor","Clases","Total","Tendencia"]} t={t}/></thead>
+                    <thead><TableHeader cols={["Mes","Plan trader","Plan inversor","Omaha Gold","Omaha Platinum","Clases","Total","Tendencia"]} t={t}/></thead>
                     <tbody>
                       {resumenConTrend.map(r=>(
                         <tr key={r.key}>
                           <td style={{...S.td,fontWeight:700}}>{monthLabel(r.key)}</td>
                           <td style={S.td}>USD {r.mensual}</td>
-                          <td style={S.td}>USD {r.anual}</td>
+                          <td style={S.td}>USD {r.anual}</td><td style={S.td}>USD {r.omaha_gold}</td><td style={S.td}>USD {r.omaha_platinum}</td>
                           <td style={S.td}>USD {r.clases}</td>
                           <td style={{...S.td,fontWeight:800,color:t.accent}}>USD {r.total}</td>
                           <td style={S.td}>
@@ -6161,7 +6187,7 @@ export default function App(){
                         <div style={{height:8,background:t.barBg,borderRadius:999,overflow:"hidden"}}>
                           <div style={{width:`${pct}%`,height:"100%",background:t.accentGrad,borderRadius:999}}/>
                         </div>
-                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP}</div>
+                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP} · Gold: {r.vG} · Platinum: {r.vO}</div>
                       </div>
                     );
                   })}
