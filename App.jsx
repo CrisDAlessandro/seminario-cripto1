@@ -458,15 +458,17 @@ function buildAltasRenovacionesMensual(ingresos){
     mensualAlta:0,mensualRenovacion:0,
     anualAlta:0,anualRenovacion:0,
     clasesAlta:0,clasesRenovacion:0,
+    omahaGoldAlta:0,omahaGoldRenovacion:0,omahaPlatinumAlta:0,omahaPlatinumRenovacion:0,
     total:0,renovaciones:0,tasaRenovacion:null,baseMesAnterior:0,renovaronMesAnterior:0,
     items:[],
     mensualAltaItems:[],mensualRenovacionItems:[],
     anualAltaItems:[],anualRenovacionItems:[],
     clasesAltaItems:[],clasesRenovacionItems:[],
+    omahaGoldAltaItems:[],omahaGoldRenovacionItems:[],omahaPlatinumAltaItems:[],omahaPlatinumRenovacionItems:[],
     tasaRenovacionItems:[]
   });
   (ingresos||[])
-    .filter(i=>["mensual","anual","clases"].includes(normalizeServicio(i.servicio))&&i.fecha_pago)
+    .filter(i=>(["mensual","anual","clases"].includes(normalizeServicio(i.servicio))||isOmaha(i.servicio))&&i.fecha_pago)
     .slice()
     .sort((a,b)=>String(a.fecha_pago||"").localeCompare(String(b.fecha_pago||""))||String(a.created_at||"").localeCompare(String(b.created_at||"")))
     .forEach(i=>{
@@ -474,7 +476,7 @@ function buildAltasRenovacionesMensual(ingresos){
       if(!rows.has(mk))rows.set(mk,emptyRow(mk));
       const r=rows.get(mk);
       const servicio=normalizeServicio(i.servicio);
-      const pKey=ingresoPersonaKey(i);
+      const pKey=isOmaha(servicio)?`omaha:${i.cliente_id||ingresoPersonaKey(i)}`:ingresoPersonaKey(i);
       const ya=vistos.has(pKey);
       const item=ingresoListaItem(i,servicio,pKey);
       r.items.push(item);
@@ -487,21 +489,24 @@ function buildAltasRenovacionesMensual(ingresos){
       }else if(servicio==="clases"){
         if(ya){r.clasesRenovacion+=1;r.clasesRenovacionItems.push(item);}
         else {r.clasesAlta+=1;r.clasesAltaItems.push(item);}
+      }else if(isOmaha(servicio)){
+        const key=servicio==="omaha_gold"?"omahaGold":"omahaPlatinum";
+        const field=key+(ya?"Renovacion":"Alta");r[field]++;r[field+"Items"].push(item);
       }
       r.total+=1;
       vistos.set(pKey,true);
     });
   const out=Array.from(rows.values()).sort((a,b)=>a.key.localeCompare(b.key));
   out.forEach(r=>{
-    r.renovaciones=safeNum(r.mensualRenovacion)+safeNum(r.anualRenovacion)+safeNum(r.clasesRenovacion);
+    r.renovaciones=safeNum(r.mensualRenovacion)+safeNum(r.anualRenovacion)+safeNum(r.clasesRenovacion)+safeNum(r.omahaGoldRenovacion)+safeNum(r.omahaPlatinumRenovacion);
     const tasa=calcularTasaRenovacionMensual(ingresos,r.key);
     r.baseMesAnterior=tasa.base;
     r.tasaRenovacion=tasa.tasa;
     r.renovaronMesAnterior=tasa.renovaron;
     const prev=rows.get(prevMonthKey(r.key));
-    const prevPersonas=new Set((prev?.items||[]).map(it=>it.personaKey).filter(Boolean));
+    const prevPersonas=new Set((prev?.items||[]).filter(it=>!isOmaha(it.servicio)).map(it=>it.personaKey).filter(Boolean));
     r.tasaRenovacionItems=uniqueItemsByPersona((r.items||[]).filter(it=>prevPersonas.has(it.personaKey)));
-    ["items","mensualAltaItems","mensualRenovacionItems","anualAltaItems","anualRenovacionItems","clasesAltaItems","clasesRenovacionItems"].forEach(k=>{
+    ["items","mensualAltaItems","mensualRenovacionItems","anualAltaItems","anualRenovacionItems","clasesAltaItems","clasesRenovacionItems","omahaGoldAltaItems","omahaGoldRenovacionItems","omahaPlatinumAltaItems","omahaPlatinumRenovacionItems"].forEach(k=>{
       r[k]=(r[k]||[]).slice().sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||""))||String(a.nombre||"").localeCompare(String(b.nombre||""),"es"));
     });
   });
@@ -2036,9 +2041,11 @@ function AltasRenovacionesCard({rows,t,allClientes=[],onClienteClick}){
                   {planLine(r,"Trader","mensualAlta","mensualRenovacion","mensualAltaItems","mensualRenovacionItems")}
                   {planLine(r,"Inversor","anualAlta","anualRenovacion","anualAltaItems","anualRenovacionItems")}
                   {planLine(r,"Clases","clasesAlta","clasesRenovacion","clasesAltaItems","clasesRenovacionItems")}
+                  {planLine(r,"Omaha Gold","omahaGoldAlta","omahaGoldRenovacion","omahaGoldAltaItems","omahaGoldRenovacionItems")}
+                  {planLine(r,"Omaha Platinum","omahaPlatinumAlta","omahaPlatinumRenovacion","omahaPlatinumAltaItems","omahaPlatinumRenovacionItems")}
                   {r.tasaRenovacion!=null&&(
-                    <button type="button" style={{...btnBase,color:t.textMuted,textAlign:"left",fontWeight:500}} onClick={()=>openDetalle(r,"Tasa de renovación · Clientes retenidos",r.tasaRenovacionItems)}>
-                      <span style={{color:t.accent,fontWeight:600}}>Tasa de renovación:</span> {tasaTxt}
+                    <button type="button" style={{...btnBase,color:t.textMuted,textAlign:"left",fontWeight:500}} onClick={()=>openDetalle(r,"Tasa de renovación de cursos · Clientes retenidos",r.tasaRenovacionItems)}>
+                      <span style={{color:t.accent,fontWeight:600}}>Tasa de renovación de cursos:</span> {tasaTxt}
                     </button>
                   )}
                 </div>
@@ -3203,7 +3210,8 @@ export default function App(){
     setCajaMovimientos(dedupeCajaMovimientosDuplicados(data||[]));
   }
   async function refetch(){await Promise.all([fetchClientes(),fetchIngresos(),fetchTransferenciasRecibidas(),fetchVentasPendientesNotas(),fetchCajaMovimientos()]);}
-  useEffect(()=>{fetchClientes();fetchIngresos();fetchTransferenciasRecibidas();fetchVentasPendientesNotas();fetchCajaMovimientos();limpiarHistorial();},[]);
+  useEffect(()=>{if(!user)return;refetch();limpiarHistorial();},[user?.id]);
+  useEffect(()=>{if(!user||!omahaStatus.enabled)return;const timer=setInterval(()=>{void refetch();},60000);return()=>clearInterval(timer);},[user?.id,omahaStatus.enabled]);
   useEffect(()=>{
     if(!clientes.length||!ingresos.length)return;
     clientes.forEach(c=>{
