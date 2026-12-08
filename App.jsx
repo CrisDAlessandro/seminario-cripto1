@@ -260,8 +260,12 @@ function normalizeServicio(v){
   if(raw==="publicidad"||raw==="publicitario"||raw==="ads"||raw==="ad")return "publicidad";
   return raw||"mensual";
 }
+function isOmaha(v){return ["omaha_gold","omaha_platinum"].includes(normalizeServicio(v));}
+function isCurso(v){return ["mensual","anual"].includes(normalizeServicio(v));}
 function svcLabel(v){
   const s=normalizeServicio(v);
+  if(s==="omaha_gold") return "Omaha Gold";
+  if(s==="omaha_platinum") return "Omaha Platinum";
   if(s==="mensual") return "Plan trader";
   if(s==="anual")   return "Plan inversor";
   if(s==="publicidad") return "Publicidad";
@@ -269,12 +273,14 @@ function svcLabel(v){
 }
 function svcAmount(v){
   const s=normalizeServicio(v);
+  if(s==="omaha_gold")return 19;
+  if(s==="omaha_platinum")return 190;
   if(s==="mensual")return 40;
   if(s==="anual")return 400;
   if(s==="publicidad")return 150;
   return 0;
 }
-function svcDuration(v){const s=normalizeServicio(v);return s==="mensual"?30:s==="anual"?365:0;}
+function svcDuration(v){const s=normalizeServicio(v);return ["mensual","omaha_gold"].includes(s)?30:["anual","omaha_platinum"].includes(s)?365:0;}
 function isValidEmail(e){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);}
 function classRangeLabel(fi){
   if(!fi)return"-";
@@ -335,7 +341,7 @@ function computeClient(c){
   else if(vencimiento){
     const due=parseISODate(vencimiento);
     dias=diffDays(today,due);
-    if(today>due){const ov=diffDays(due,today);estadoSistema=ov<=GRACE_DAYS?"gracia":"vencido";}
+    if(today>due){const ov=diffDays(due,today);estadoSistema=ov<=(isOmaha(servicio)?1:GRACE_DAYS)?"gracia":"vencido";}
   }
   return{...cNorm,isClases,isPublicidad,vencimiento,dias,duracion_dias:safeNum(cNorm.duracion_dias),estadoSistema,
     class_range_label:isClases?classRangeLabel(cNorm.fecha_inicio):null,
@@ -3139,6 +3145,8 @@ export default function App(){
     }
   }
   async function sincronizarAccesoDrive(accion,email,ctx={},opts={}){
+    const servicio=ctx.servicio||(clientes||[]).find(c=>String(c.id)===String(ctx.cliente_id))?.servicio;
+    if(servicio&& !isCurso(servicio))return true;
     const res=await llamarDrive(accion,email);
     const errorLimpio=res.error?limpiarErrorDrive(res.error,res.email||email):null;
     const accionHist=res.ok
@@ -3537,7 +3545,7 @@ export default function App(){
           await logH(user?.email,esReactivacion?"reactivó cliente existente":normalizeServicio(ins.servicio)==="publicidad"?"registró publicidad":"guardó nuevo cliente","cliente",ins.id,{nombre:ins.nombre,email:ins.email,servicio:ins.servicio,monto:ins.monto,recibe:recibeAlta,pendiente_transferencia:pendienteAlta,ingreso_id:ingAlta?.id||null,id_cliente:clientePublicId(ins,clientes)});
           await logNC(ins.id,user?.email,esReactivacion?"reactivación":"alta",`${esReactivacion?"Cliente reactivado sobre el mismo ID":"Cliente dado de alta"}. ID: ${clientePublicId(ins,clientes)} · Servicio: ${svcLabel(ins.servicio)} · Monto: USD ${ins.monto} · Recibe: ${recibeAlta}${pendienteAlta?" · Pendiente de transferencia a Cristian":""}`,{servicio:ins.servicio,monto:ins.monto,recibe:recibeAlta,pendiente_transferencia:pendienteAlta,ingreso_id:ingAlta?.id||null,id_cliente:clientePublicId(ins,clientes)});
           if(pendienteAlta)await registrarVentaPendiente({clienteId:ins.id,ingresoId:ingAlta?.id,nombre:ins.nombre,servicio:ins.servicio,monto:ins.monto,fecha:fechaIngresoAlta,vendedor:recibeAlta,origen:esReactivacion?"reactivación":"alta"});
-          if(!["clases","publicidad"].includes(normalizeServicio(ins.servicio)))await sincronizarAccesoDrive("compartir", ins.email,{origen:esReactivacion?"reactivación":"alta",cliente_id:ins.id,nombre:ins.nombre,servicio:ins.servicio,ingreso_id:ingAlta?.id||null,id_cliente:clientePublicId(ins,clientes)});
+          if(isCurso(ins.servicio))await sincronizarAccesoDrive("compartir", ins.email,{origen:esReactivacion?"reactivación":"alta",cliente_id:ins.id,nombre:ins.nombre,servicio:ins.servicio,ingreso_id:ingAlta?.id||null,id_cliente:clientePublicId(ins,clientes)});
           refetch();
         }catch(err){console.warn("Alta/reactivación secundaria falló",err);refetch();}
       })();
@@ -3580,7 +3588,7 @@ export default function App(){
           await logH(user?.email,"renovación de cliente","cliente",renovarForm.id,{nombre:v.nombre,servicio:renovarForm.servicio,monto:renovarForm.monto,recibe:recibeRenovacion,pendiente_transferencia:pendienteRenovacion,ingreso_id:ingRen?.id||null});
           await logNC(renovarForm.id,user?.email,"renovación",`Renovación de plan. Servicio: ${svcLabel(renovarForm.servicio)} · Monto: USD ${renovarForm.monto} · Recibe: ${recibeRenovacion}${pendienteRenovacion?" · Pendiente de transferencia a Cristian":""}`,{servicio:renovarForm.servicio,monto:renovarForm.monto,recibe:recibeRenovacion,pendiente_transferencia:pendienteRenovacion,ingreso_id:ingRen?.id||null});
           if(pendienteRenovacion)await registrarVentaPendiente({clienteId:renovarForm.id,ingresoId:ingRen?.id,nombre:v.nombre,servicio:renovarForm.servicio,monto:renovarForm.monto,fecha:fechaRenovacion,vendedor:recibeRenovacion,origen:"renovación"});
-          if(!["clases","publicidad"].includes(normalizeServicio(renovarForm.servicio)))await sincronizarAccesoDrive("compartir", v.email,{origen:"renovación",cliente_id:renovarForm.id,nombre:v.nombre,servicio:renovarForm.servicio,ingreso_id:ingRen?.id||null});
+          if(isCurso(renovarForm.servicio))await sincronizarAccesoDrive("compartir", v.email,{origen:"renovación",cliente_id:renovarForm.id,nombre:v.nombre,servicio:renovarForm.servicio,ingreso_id:ingRen?.id||null});
           refetch();
         }catch(err){console.warn("Renovación secundaria falló",err);refetch();}
       })();
@@ -3601,10 +3609,10 @@ export default function App(){
     const servicio=normalizeServicio(cliente.servicio);
     const dur=["clases","publicidad"].includes(servicio)?0:svcDuration(servicio);
     const vencimientoActual=cliente.vencimiento||cliente.fecha_vencimiento||resolveDueDate(cliente)||null;
-    const baseDate=vencimientoActual||toISODate(today);
+    const baseDate=isOmaha(servicio)&&vencimientoActual<toISODate(today)?toISODate(today):vencimientoActual||toISODate(today);
     const nv=["clases","publicidad"].includes(servicio)||dur<=0?null:toISODate(addDays(baseDate,dur));
     const fb=["clases","publicidad"].includes(servicio)?fechaRenovacion:toISODate(today);
-    const monto=montoCustom&&Number(montoCustom)>0?Number(montoCustom):(["mensual","anual"].includes(servicio)?svcAmount(servicio):Number(cliente.monto||0));
+    const monto=montoCustom&&Number(montoCustom)>0?Number(montoCustom):((isCurso(servicio)||isOmaha(servicio))?svcAmount(servicio):Number(cliente.monto||0));
     const email=(cliente.email||"").trim().toLowerCase();
     const recibeRapida=vendedor||"Cristian";
     const pendienteRapida=ventaPendienteTransferencia(vendedor);
@@ -3642,7 +3650,7 @@ export default function App(){
       if(pendienteRapida)await registrarVentaPendiente({clienteId:cliente.id,ingresoId:ingRapida?.id,nombre:cliente.nombre,servicio,monto,fecha:fb,vendedor:recibeRapida,origen:"renovación rápida"});
       toast.success(servicio==="clases"?`✓ ${cliente.nombre} renovado — clases registradas`:`✓ ${cliente.nombre} renovado — vence ${formatDate(nv)}`);
       refetch();
-      if(!["clases","publicidad"].includes(servicio))await sincronizarAccesoDrive("compartir",email,{origen:"renovación rápida",cliente_id:cliente.id,nombre:cliente.nombre,servicio,ingreso_id:ingRapida?.id||null});
+      if(isCurso(servicio))await sincronizarAccesoDrive("compartir",email,{origen:"renovación rápida",cliente_id:cliente.id,nombre:cliente.nombre,servicio,ingreso_id:ingRapida?.id||null});
     }finally{
       actionLocks.current.delete(lockKey);
     }
@@ -3662,7 +3670,7 @@ export default function App(){
     await logH(user?.email,"dio de baja cliente","cliente",cliente.id,{nombre:cliente.nombre,email:cliente.email,nota:"baja operativa sin romper ID ni historial",id_cliente:clientePublicId(cliente,clientes)});
     await logNC(cliente.id,user?.email,"estado",notaBaja,{estado:"baja_operativa",id_cliente:clientePublicId(cliente,clientes)});
     toast.success(`${cliente.nombre} dado de baja. El ID y el historial quedan conservados.`);
-    if(!["clases","publicidad"].includes(normalizeServicio(cliente.servicio)))await sincronizarAccesoDrive("revocar",cliente.email,{origen:"baja",cliente_id:cliente.id,nombre:cliente.nombre,id_cliente:clientePublicId(cliente,clientes)});
+    if(isCurso(cliente.servicio))await sincronizarAccesoDrive("revocar",cliente.email,{origen:"baja",cliente_id:cliente.id,nombre:cliente.nombre,id_cliente:clientePublicId(cliente,clientes)});
   }
 
   async function eliminarIngreso(id){
@@ -3898,6 +3906,7 @@ export default function App(){
   }
   async function actualizarEmail(id, nuevoEmail, emailAnteriorForzado="") {
     const clienteActual = clientes.find(c => c.id === id);
+    if(isOmaha(clienteActual?.servicio)){toast.error("El correo de una membresía Omaha no se puede cambiar desde esta pantalla.");return;}
     const emailAnterior = normalizarEmailAcceso(emailAnteriorForzado || clienteActual?.email || "");
     const emailNuevo = normalizarEmailAcceso(nuevoEmail);
     const checkNuevo=emailNuevo?validarEmailAcceso(emailNuevo):{ok:true,email:""};
@@ -4039,7 +4048,7 @@ export default function App(){
     const servicio=normalizeServicio(cliente.servicio);
     const va=cliente.vencimiento||cliente.fecha_vencimiento||resolveDueDate(cliente)||null;
     const fb=va||toISODate(getToday());
-    setRenovarForm({id:cliente.id,nombre:cliente.nombre||"",email:cliente.email||"",servicio,fecha_inicio:servicio==="publicidad"?toISODate(getToday()):fb,monto:["mensual","anual"].includes(servicio)?svcAmount(servicio):safeNum(cliente.monto),duracion_dias:["clases","publicidad"].includes(servicio)?0:svcDuration(servicio),deuda_restante:servicio==="anual"?safeNum(cliente.deuda_restante):0,notas:cliente.notas||"",vendedor:"",transferido:true,metodo_pago:""});
+    setRenovarForm({id:cliente.id,nombre:cliente.nombre||"",email:cliente.email||"",servicio,fecha_inicio:servicio==="publicidad"?toISODate(getToday()):fb,monto:(isCurso(servicio)||isOmaha(servicio))?svcAmount(servicio):safeNum(cliente.monto),duracion_dias:["clases","publicidad"].includes(servicio)?0:svcDuration(servicio),deuda_restante:servicio==="anual"?safeNum(cliente.deuda_restante):0,notas:cliente.notas||"",vendedor:"",transferido:true,metodo_pago:""});
     setShowRenovar(true);
   }
   function handleSetView(v){setActiveView(v);setShowForm(false);}
@@ -5807,7 +5816,7 @@ export default function App(){
                   accentBorder={dark?"#d4a23a":"#d19a32"} accentBg={dark?"rgba(212,162,58,.08)":"#fffdfa"} accentText={dark?"#e6c66f":"#8a5a12"}
                   nameColor={dark?t.text:"#1a0a00"}
                   dateLabel="vence"
-                  onRenovarRapido={c=>askConfirm("Renovar cliente",`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:"Renovar",showVendedor:true,montoDefault:["mensual","anual"].includes(normalizeServicio(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}
+                  onRenovarRapido={c=>askConfirm("Renovar cliente",`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:"Renovar",showVendedor:true,montoDefault:(isCurso(c.servicio)||isOmaha(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}
                   onAbrirRenovar={abrirRenovar}
                   onEliminar={c=>askConfirm("Eliminar cliente",`¿Eliminar a ${c.nombre}? Se conserva el historial y se puede reactivar.`,()=>eliminarClienteConfirmado(c),{danger:true,label:"Eliminar"})}
                   onVerDetalle={setClienteDetalle} sectionRef={critRef} t={t}/>
@@ -5817,7 +5826,7 @@ export default function App(){
                   accentBorder={dark?"#d4a23a":"#d6b94c"} accentBg={dark?"rgba(212,162,58,.075)":"#fffef9"} accentText={dark?"#e6c66f":"#80620f"}
                   nameColor={dark?t.text:"#1a0e00"}
                   dateLabel="venció"
-                  onRenovarRapido={c=>askConfirm("Renovar cliente",`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:"Renovar",showVendedor:true,montoDefault:["mensual","anual"].includes(normalizeServicio(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}
+                  onRenovarRapido={c=>askConfirm("Renovar cliente",`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:"Renovar",showVendedor:true,montoDefault:(isCurso(c.servicio)||isOmaha(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}
                   onAbrirRenovar={abrirRenovar}
                   onEliminar={c=>askConfirm("Eliminar cliente",`¿Eliminar a ${c.nombre}? Se conserva el historial y se puede reactivar.`,()=>eliminarClienteConfirmado(c),{danger:true,label:"Eliminar"})}
                   onVerDetalle={setClienteDetalle} sectionRef={critRef} t={t}/>
@@ -5827,7 +5836,7 @@ export default function App(){
                   accentBorder={dark?"#ef6b5f":"#d65f54"} accentBg={dark?"rgba(239,107,95,.075)":"#fffafa"} accentText={dark?"#ffb3ad":"#9b3b32"}
                   nameColor={dark?t.text:"#1a0000"}
                   dateLabel="venció"
-                  onRenovarRapido={c=>askConfirm("Renovar cliente",`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:"Renovar",showVendedor:true,montoDefault:["mensual","anual"].includes(normalizeServicio(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}
+                  onRenovarRapido={c=>askConfirm("Renovar cliente",`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:"Renovar",showVendedor:true,montoDefault:(isCurso(c.servicio)||isOmaha(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}
                   onAbrirRenovar={abrirRenovar}
                   onEliminar={c=>askConfirm("Eliminar cliente",`¿Eliminar a ${c.nombre}? Se conserva el historial y se puede reactivar.`,()=>eliminarClienteConfirmado(c),{danger:true,label:"Eliminar"})}
                   onVerDetalle={setClienteDetalle} sectionRef={critRef} t={t}/>
@@ -5920,12 +5929,12 @@ export default function App(){
                           <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>
                             {c.servicio==="clases"?(
                               <>
-                                <button title="Renovación rápida" style={{...btn(true),padding:"7px 11px",fontSize:13}} onClick={()=>askConfirm("Renovar clases",`¿Registrar una nueva renovación de clases para ${c.nombre}?`,null,{label:"Renovar",showVendedor:true,showFecha:true,fechaDefault:toISODate(getToday()),montoDefault:["mensual","anual"].includes(normalizeServicio(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}>✔</button>
+                                <button title="Renovación rápida" style={{...btn(true),padding:"7px 11px",fontSize:13}} onClick={()=>askConfirm("Renovar clases",`¿Registrar una nueva renovación de clases para ${c.nombre}?`,null,{label:"Renovar",showVendedor:true,showFecha:true,fechaDefault:toISODate(getToday()),montoDefault:(isCurso(c.servicio)||isOmaha(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}>✔</button>
                                 <button title="Marcar clases como finalizadas" style={{...btn(false,true),padding:"7px 11px",fontSize:12}} onClick={()=>askConfirm("Finalizar clases",`¿Marcar las clases de ${c.nombre} como finalizadas? El ingreso y el historial se conservan.`,()=>finalizarClases(c),{label:"Finalizar"})}>Finalizar</button>
                               </>
                             ):(
                               <>
-                                <button title="Renovación rápida" style={{...btn(true),padding:"7px 11px",fontSize:13}} onClick={()=>askConfirm(normalizeServicio(c.servicio)==="publicidad"?"Registrar publicidad":"Renovar cliente",normalizeServicio(c.servicio)==="publicidad"?`¿Registrar nuevo pago de publicidad para ${c.nombre}?`:`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:normalizeServicio(c.servicio)==="publicidad"?"Registrar":"Renovar",showVendedor:true,showFecha:normalizeServicio(c.servicio)==="publicidad",fechaDefault:toISODate(getToday()),montoDefault:["mensual","anual"].includes(normalizeServicio(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}>✔</button>
+                                <button title="Renovación rápida" style={{...btn(true),padding:"7px 11px",fontSize:13}} onClick={()=>askConfirm(normalizeServicio(c.servicio)==="publicidad"?"Registrar publicidad":"Renovar cliente",normalizeServicio(c.servicio)==="publicidad"?`¿Registrar nuevo pago de publicidad para ${c.nombre}?`:`¿Renovar a ${c.nombre} con el mismo plan?`,null,{label:normalizeServicio(c.servicio)==="publicidad"?"Registrar":"Renovar",showVendedor:true,showFecha:normalizeServicio(c.servicio)==="publicidad",fechaDefault:toISODate(getToday()),montoDefault:(isCurso(c.servicio)||isOmaha(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}>✔</button>
                                 <button title="Renovar con cambios" style={{...btn(false),padding:"7px 11px",fontSize:13}} onClick={()=>abrirRenovar(c)}>✏️</button>
                               </>
                             )}
@@ -6038,7 +6047,7 @@ export default function App(){
                         <td style={S.td}>{c.notas||"-"}</td>
                         <td style={S.td}>
                           <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>
-                            <button title="Renovación rápida" style={{...btn(true),padding:"6px 10px",fontSize:12}} onClick={()=>askConfirm("Renovar clases",`¿Registrar una nueva renovación de clases para ${c.nombre}?`,null,{label:"Renovar",showVendedor:true,showFecha:true,fechaDefault:toISODate(getToday()),montoDefault:["mensual","anual"].includes(normalizeServicio(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}>✔</button>
+                            <button title="Renovación rápida" style={{...btn(true),padding:"6px 10px",fontSize:12}} onClick={()=>askConfirm("Renovar clases",`¿Registrar una nueva renovación de clases para ${c.nombre}?`,null,{label:"Renovar",showVendedor:true,showFecha:true,fechaDefault:toISODate(getToday()),montoDefault:(isCurso(c.servicio)||isOmaha(c.servicio))?svcAmount(c.servicio):c.monto,onConfirmFn:(v,m,f,p)=>renovarRapido(c,v,m,f,p)})}>✔</button>
                             {c.estado_manual==="finalizado"?(
                               <span style={{fontSize:12,color:t.textMuted,fontWeight:700}}>Consolidada</span>
                             ):(
