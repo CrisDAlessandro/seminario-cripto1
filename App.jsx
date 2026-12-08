@@ -2247,7 +2247,7 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
           <input type="date" style={{...S.input,colorScheme:t.dark?"dark":"light",WebkitAppearance:t.dark?"none":undefined,appearance:t.dark?"none":undefined}} value={form.fecha_inicio} onChange={e=>setForm({...form,fecha_inicio:e.target.value})}/>
         </Field>
         <Field label="Monto (USD)" t={t}>
-          <input type="number" style={S.input} placeholder="0" readOnly={isOmaha(form.servicio)} value={form.monto} onChange={e=>setForm({...form,monto:e.target.value})}/>
+          <input type="number" style={S.input} placeholder="0" min={isOmaha(form.servicio)?0:undefined} step={isOmaha(form.servicio)?0.01:undefined} value={form.monto} onChange={e=>setForm({...form,monto:e.target.value})}/>
         </Field>
         <Field label="Método de pago" t={t}>
           <select style={S.input} value={metodoPagoValido(form.metodo_pago)} onChange={e=>setForm({...form,metodo_pago:e.target.value})}>
@@ -3285,6 +3285,7 @@ export default function App(){
   function dedupeIngresosDuplicados(arr=[]){
     const kept=[];
     (arr||[]).forEach(i=>{
+      if(isOmaha(i.servicio)){if(!kept.some(k=>String(k.id)===String(i.id)))kept.push(i);return;}
       const key=ingresoDupKey(i);
       const creado=i?.created_at||i?.updated_at||i?.fecha_pago;
       const dup=kept.find(k=>ingresoDupKey(k)===key&&minutesBetweenDates(creado,k?.created_at||k?.updated_at||k?.fecha_pago)<=10);
@@ -3509,11 +3510,11 @@ export default function App(){
   async function guardarVentaOmaha(f,clientId=null,fecha=null){
     if(!omahaStatus.enabled){toast.error("Integración Omaha aún no habilitada");return false;}
     const v=validateForm(f);if(!v)return false;
-    const plan=normalizeServicio(f.servicio);const amount=svcAmount(plan);
-    if(!isOmaha(plan)||Number(f.monto)!==amount){toast.error("Importe de Omaha inválido");return false;}
+    const plan=normalizeServicio(f.servicio);const amount=Number(f.monto);
+    if(!isOmaha(plan)||f.monto==null||String(f.monto).trim()===""||!Number.isFinite(amount)||amount<0||Math.abs(amount*100-Math.round(amount*100))>1e-7){toast.error("Importe de Omaha inválido");return false;}
     const paid=fecha||fechaIngresoDesdeFormulario(f);const seller=f.vendedor||"";const key=`omaha:${v.email}:${plan}:${paid}`;
     if(actionLocks.current.has(key))return false;actionLocks.current.add(key);
-    try{const ingreso=buildIng(clientId,v.nombre,v.email,plan,amount,paid,f.notas,{recibe:seller||"Cristian",pendiente:ventaPendienteTransferencia(seller)},f.metodo_pago);
+    try{const ingreso=buildIng(clientId,v.nombre,v.email,plan,amount,paid,f.notas,{recibe:seller||"Cristian",pendiente:amount>0&&ventaPendienteTransferencia(seller)},f.metodo_pago);
       const {data,error}=await supabase.rpc("omaha_sale",{p_request:crypto.randomUUID(),p_client_id:clientId,p_name:v.nombre,p_email:v.email,p_plan:plan,p_paid:paid,p_amount:amount,p_notes:f.notas||"",p_income_notes:ingreso.notas,p_seller:seller});
       if(error||!data?.cliente){toast.error(error?.message||"No se pudo registrar la venta Omaha");return false;}
       toast.success(data.duplicate?"Venta Omaha ya registrada: sin duplicar":"Venta Omaha registrada. Acceso pendiente de confirmación.");await refetch();const status=await supabase.rpc("omaha_status");if(status.data)setOmahaStatus(status.data);return true;
@@ -3701,7 +3702,7 @@ export default function App(){
   }
 
   async function eliminarIngreso(id){
-    if(isOmaha(ingresos.find(i=>i.id===id)?.servicio)){toast.error("Los ingresos Omaha requieren una corrección comercial específica.");return;}
+    if(isOmaha(ingresos.find(i=>String(i.id)===String(id))?.servicio)){const key=`omaha-delete:${id}`;if(actionLocks.current.has(key))return;actionLocks.current.add(key);try{const{data,error}=await supabase.rpc("omaha_delete_income",{p_income_id:id});if(error){toast.error(error.message);return;}toast.success(data?.effect==="baja"?"Ingreso eliminado. Baja Omaha en cola.":data?.effect==="renovacion_revertida"?"Ingreso eliminado y renovación revertida.":"Ingreso Omaha eliminado y Caja actualizada.");await refetch();}finally{actionLocks.current.delete(key);}return;}
     const ing=ingresos.find(i=>i.id===id);
     const movimientosCajaRelacionados=(cajaMovimientos||[]).filter(m=>{
       const d=m?.detalle||{};
@@ -5793,7 +5794,7 @@ export default function App(){
                                 onClick={()=>askConfirm("Deshacer recepción",`¿Volver esta venta de ${i.cliente_nombre||"cliente"} a pendiente y quitarla de Caja?`,()=>deshacerTransferenciaRecibidaIngreso(i.id),{danger:false,label:"Deshacer"})}
                               >↩</button>
                             )}
-                            <button style={{...btn(false),padding:"6px 11px",fontSize:13}} onClick={()=>askConfirm("Eliminar ingreso","¿Confirmas que querés eliminar este ingreso?",()=>eliminarIngreso(i.id),{danger:true,label:"Eliminar"})}>🗑</button>
+                            <button style={{...btn(false),padding:"6px 11px",fontSize:13}} onClick={()=>askConfirm("Eliminar ingreso",isOmaha(i.servicio)?"¿Eliminar este ingreso Omaha? Se quitará de Caja y, si corresponde, se revertirá el acceso o la renovación.":"¿Confirmas que querés eliminar este ingreso?",()=>eliminarIngreso(i.id),{danger:true,label:"Eliminar"})}>🗑</button>
                           </div>
                         </td>
                       </tr>
