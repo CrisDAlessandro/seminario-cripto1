@@ -780,19 +780,24 @@ function membershipPersonKey(c){
   const email=normalizarEmailAcceso(c.email);
   return email?`email:${email}`:`id:${c.id}`;
 }
-function isCurrentMembership(c){
-  return c.estado_manual!=="baja_operativa"&&["activo","gracia"].includes(c.estadoSistema)&&(isCurso(c.servicio)||isOmaha(c.servicio));
+function isListedMembership(c){
+  if(c.estado_manual==="baja_operativa")return false;
+  if(isCurso(c.servicio))return ["activo","gracia","vencido","sacar"].includes(c.estadoSistema);
+  return isOmaha(c.servicio)&&["activo","gracia"].includes(c.estadoSistema);
 }
 function buildMembershipGroups(rows){
-  const seminario=new Set(),omaha=new Set();
+  const seminario=new Set(),seminarioActivos=new Set(),omaha=new Set();
   for(const c of rows){
-    if(!isCurrentMembership(c))continue;
+    if(!isListedMembership(c))continue;
     const key=membershipPersonKey(c);
-    if(isCurso(c.servicio))seminario.add(key);
+    if(isCurso(c.servicio)){
+      seminario.add(key);
+      if(c.estadoSistema==="activo")seminarioActivos.add(key);
+    }
     if(isOmaha(c.servicio))omaha.add(key);
   }
   const onlyOmaha=new Set([...omaha].filter(key=>!seminario.has(key)));
-  return {seminario,onlyOmaha,both:omaha.size-onlyOmaha.size};
+  return {seminario,seminarioActivos,onlyOmaha};
 }
 function personaKeyFromData(o){
   const email=normalizarEmailAcceso(o?.email||"");
@@ -4115,7 +4120,7 @@ export default function App(){
     const okB=txt.includes(busqueda.toLowerCase());
     const okF=filtro==="todos"||c.servicio===filtro||c.estadoSistema===filtro;
     const grupo=grupoMembresia==="seminario"?membershipGroups.seminario:grupoMembresia==="omaha"?membershipGroups.onlyOmaha:null;
-    const okG=!grupo||(isCurrentMembership(c)&&grupo.has(membershipPersonKey(c)));
+    const okG=!grupo||(isListedMembership(c)&&grupo.has(membershipPersonKey(c)));
     return okB&&okF&&okG;
   }),[computed,busqueda,filtro,grupoMembresia,membershipGroups]);
   const deudores=useMemo(()=>computed.filter(c=>c.estado_manual!=="baja_operativa"&&normalizeServicio(c.servicio)==="anual"&&Number(c.deuda_restante||0)>0),[computed]);
@@ -5594,8 +5599,8 @@ export default function App(){
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:14}}>
               <MetricCard title="Ingresos mes seleccionado" value={money(graphIngMes)} accent trend={graphTrendMes} sub={graphTrendMes!=null?`vs mes anterior (USD ${graphIngMesAnt})`:monthLabel(graphMonth)} t={t}/>
               <MetricCard title="Ventas mes seleccionado" value={graphStats.ventasMes} t={t}/>
-              <MetricCard title="Seminario Cripto" value={membershipGroups.seminario.size} sub={`Activos o en gracia · ${membershipGroups.both} también con Omaha`} t={t}/>
-              <MetricCard title="Solo Omaha One" value={membershipGroups.onlyOmaha.size} sub="Activos o en gracia · sin Plan Trader/Inversor vigente" t={t}/>
+              <MetricCard title="Seminario Cripto" value={membershipGroups.seminario.size} subValue={`${membershipGroups.seminarioActivos.size} activos`} t={t}/>
+              <MetricCard title="Solo Omaha One" value={membershipGroups.onlyOmaha.size} t={t}/>
               <MetricCard title="Ventas por día" value={`${graphVentaPromedioDia}`} sub="ventas registradas ÷ días del mes" t={t}/>
               <MetricCard title="Tasa de renovación" value={tasaRenovacionGraph!=null?`${tasaRenovacionGraph}%`:"—"} sub="clientes que renovaron" t={t}/>
             </div>
@@ -5761,8 +5766,8 @@ export default function App(){
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:14}}>
               <MetricCard title="Ingresos del mes" value={money(ingMes)} accent trend={trendMes} t={t}/>
               <MetricCard title="Ventas del mes" value={dashStats.ventasMes} t={t}/>
-              <MetricCard title="Seminario Cripto" value={membershipGroups.seminario.size} sub={`Activos o en gracia · ${membershipGroups.both} también con Omaha`} t={t}/>
-              <MetricCard title="Solo Omaha One" value={membershipGroups.onlyOmaha.size} sub="Activos o en gracia · sin Plan Trader/Inversor vigente" t={t}/>
+              <MetricCard title="Seminario Cripto" value={membershipGroups.seminario.size} subValue={`${membershipGroups.seminarioActivos.size} activos`} t={t}/>
+              <MetricCard title="Solo Omaha One" value={membershipGroups.onlyOmaha.size} t={t}/>
               <MetricCard title="Ventas por día" value={`${ventaPromedioDia}`} sub="ventas registradas ÷ días transcurridos" t={t}/>
               <MetricCard title="Tasa de renovación" value={tasaRenovacion!=null?`${tasaRenovacion}%`:"—"} sub="clientes que renovaron" t={t}/>
             </div>
@@ -5839,8 +5844,8 @@ export default function App(){
             {/* Métricas */}
             <div className="sc-metrics" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:14,marginBottom:20}}>
               {[
-                ["Seminario Cripto",membershipGroups.seminario.size,false,null,`Activos o en gracia · ${membershipGroups.both} también con Omaha`],
-                ["Solo Omaha One",membershipGroups.onlyOmaha.size,false,null,"Activos o en gracia · sin plan de Seminario vigente"],
+                ["Seminario Cripto",membershipGroups.seminario.size,false,null,`${membershipGroups.seminarioActivos.size} activos`],
+                ["Solo Omaha One",membershipGroups.onlyOmaha.size,false,null,null],
                 ["En gracia",resumen.gracia,false,null,null],
                 ["Vencen esta semana",vencenEstaSemana,false,null,null],
                 ["Deudores",resumen.deudores,false,()=>deudRef.current?.scrollIntoView({behavior:"smooth",block:"start"}),null],
@@ -5921,7 +5926,6 @@ export default function App(){
               <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
                 {[["Todos los servicios","todos"],[`Seminario Cripto (${membershipGroups.seminario.size})`,"seminario"],[`Solo Omaha One (${membershipGroups.onlyOmaha.size})`,"omaha"]].map(([label,val])=>(<button key={val} type="button" aria-pressed={grupoMembresia===val} onClick={()=>{setGrupoMembresia(val);setFiltro("todos");}} style={{...btn(grupoMembresia===val),padding:"8px 14px",fontSize:13}}>{label}</button>))}
               </div>
-              <div style={{fontSize:12,color:t.textMuted,marginBottom:14}}>Los grupos cuentan personas por correo, activas o en gracia. Si tienen ambos planes, se cuentan en Seminario Cripto; sus servicios se conservan por separado. Todos los servicios incluye también vencidos, clases y publicidad.</div>
               <div className="sc-filters" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
                 {[
                   ["Todos","todos","#6b7280"],
