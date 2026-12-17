@@ -2265,7 +2265,7 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
           <select style={S.input} value={form.servicio} onChange={e=>{const s=e.target.value;const sinEmail=["clases","publicidad","qubits"].includes(normalizeServicio(s));setForm({...form,servicio:s,monto:svcAmount(s),duracion_dias:svcDuration(s),email:sinEmail?"":form.email,deuda_restante:normalizeServicio(s)==="anual"?form.deuda_restante:0});}}>
             {!isOmaha(originalServicio)&&<><option value="mensual">Plan trader</option><option value="anual">Plan inversor</option><option value="clases">Clases</option><option value="publicidad">Publicidad</option></>}
             {(!isModal||isOmaha(originalServicio))&&<><option value="omaha_gold">Omaha Gold</option><option value="omaha_platinum">Omaha Platinum</option></>}
-            {!isModal&&<option value="qubits">Qubits — pago único de por vida</option>}
+            {!isModal&&<option value="qubits">Qubits</option>}
           </select>
         </Field>
         {/* Email solo para planes — clases no lo necesita */}
@@ -2308,7 +2308,6 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
           <input style={S.input} placeholder="Observaciones opcionales" value={form.notas} onChange={e=>setForm({...form,notas:e.target.value})}/>
         </Field>
       </div>
-      {isQubits&&<div style={{marginTop:16,color:t.textMuted,fontSize:13}}>Pago único de USD 1.000, sin vencimiento ni renovación. Solo registra el ingreso; los accesos se gestionan manualmente.</div>}
       {isOmaha(form.servicio)&&!omahaEnabled&&<div role="status" style={{marginTop:16,color:t.textMuted,fontSize:13}}>Omaha One: integración pendiente de activación. Podés consultar el plan, pero todavía no registrar ventas.</div>}
       <div style={{marginTop:24,display:"flex",justifyContent:"flex-end",gap:10,paddingTop:18,borderTop:`1px solid ${t.tdBorder}`}}>
         {isModal&&<button onClick={onCancelar} style={btn(false)}>Cancelar</button>}
