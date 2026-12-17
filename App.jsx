@@ -269,6 +269,7 @@ function svcLabel(v){
   if(s==="mensual") return "Plan trader";
   if(s==="anual")   return "Plan inversor";
   if(s==="publicidad") return "Publicidad";
+  if(s==="qubits") return "Qubits";
   return "Clases";
 }
 function svcAmount(v){
@@ -278,6 +279,7 @@ function svcAmount(v){
   if(s==="mensual")return 40;
   if(s==="anual")return 400;
   if(s==="publicidad")return 150;
+  if(s==="qubits")return 1000;
   return 0;
 }
 function svcDuration(v){const s=normalizeServicio(v);return ["mensual","omaha_gold"].includes(s)?30:["anual","omaha_platinum"].includes(s)?365:0;}
@@ -351,7 +353,7 @@ function computeClient(c){
 // ─── Analytics ───────────────────────────────────────────────────────────────
 function buildDailySeriesForMonth(ingresos,year,month){
   const end=new Date(year,month+1,0);
-  const rows=Array.from({length:end.getDate()},(_,i)=>({day:i+1,label:String(i+1).padStart(2,"0"),total:0,mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,ventas:0}));
+  const rows=Array.from({length:end.getDate()},(_,i)=>({day:i+1,label:String(i+1).padStart(2,"0"),total:0,mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,qubits:0,ventas:0}));
   ingresos.forEach(i=>{
     if(!i.fecha_pago)return;
     const d=parseISODate(i.fecha_pago);
@@ -365,7 +367,7 @@ function buildDailySeriesForMonth(ingresos,year,month){
   return rows;
 }
 function buildBreakdown(arr){
-  const b={mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0};
+  const b={mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,qubits:0};
   arr.forEach(i=>{const servicio=normalizeServicio(i.servicio);if(b[servicio]!==undefined)b[servicio]+=safeNum(i.monto);});
   return b;
 }
@@ -1285,12 +1287,12 @@ function ClienteDetailModal({cliente,ingresos,allClientes,userEmail,onClose,onAb
 
   // Todos los pagos del perfil: por cliente_id, por email canónico y por nombre normalizado.
   const pagosTotales=useMemo(()=>
-    ingresos.filter(i=>
+    ingresos.filter(i=>normalizeServicio(i.servicio)!=="qubits"&&(
       todosLosIds.map(String).includes(String(i.cliente_id)) ||
       personaKeys.has(personaKeyFromData({nombre:i.cliente_nombre,email:i.email})) ||
       personaKeys.has(personaCanonicalKey({nombre:i.cliente_nombre,email:i.email},mismoNombre)) ||
       personaCoincide({nombre:i.cliente_nombre,email:i.email},cliente)
-    )
+    ))
       .sort((a,b)=>(b.fecha_pago||"").localeCompare(a.fecha_pago||""))
   ,[ingresos,todosLosIds,personaKeys,mismoNombre,cliente.nombre,cliente.email]);
 
@@ -1884,7 +1886,7 @@ function BarList({items,t}){
 
 function BreakdownCard({title,breakdown,t}){
   const S=makeS(t);
-  const items=[{key:"mensual",label:"Plan trader"},{key:"anual",label:"Plan inversor"},{key:"omaha_gold",label:"Omaha Gold"},{key:"omaha_platinum",label:"Omaha Platinum"},{key:"clases",label:"Clases"},{key:"publicidad",label:"Publicidad"}];
+  const items=[{key:"mensual",label:"Plan trader"},{key:"anual",label:"Plan inversor"},{key:"omaha_gold",label:"Omaha Gold"},{key:"omaha_platinum",label:"Omaha Platinum"},{key:"clases",label:"Clases"},{key:"publicidad",label:"Publicidad"},{key:"qubits",label:"Qubits"}];
   return(
     <div style={S.card}>
       <h3 style={{marginTop:0,color:t.text,fontWeight:700,fontSize:16,marginBottom:18}}>{title}</h3>
@@ -1945,6 +1947,9 @@ function LineChart({ingresos,t,selectedMonth,onMonthChange}){
             {tip.d.anual>0&&<div style={{color:t.textMuted,fontSize:12}}>Anual: USD {tip.d.anual}</div>}
             {tip.d.clases>0&&<div style={{color:t.textMuted,fontSize:12}}>Clases: USD {tip.d.clases}</div>}
             {tip.d.publicidad>0&&<div style={{color:t.textMuted,fontSize:12}}>Publicidad: USD {tip.d.publicidad}</div>}
+            {tip.d.omaha_gold>0&&<div style={{color:t.textMuted,fontSize:12}}>Omaha Gold: USD {tip.d.omaha_gold}</div>}
+            {tip.d.omaha_platinum>0&&<div style={{color:t.textMuted,fontSize:12}}>Omaha Platinum: USD {tip.d.omaha_platinum}</div>}
+            {tip.d.qubits>0&&<div style={{color:t.textMuted,fontSize:12}}>Qubits: USD {tip.d.qubits}</div>}
           </div>
         )}
       </div>
@@ -1956,7 +1961,7 @@ function LineChart({ingresos,t,selectedMonth,onMonthChange}){
 function PieChart({breakdown,title,t}){
   const S=makeS(t);
   const[hov,setHov]=useState(null);
-  const slices=[{key:"mensual",label:"Plan trader",color:t.accent},{key:"anual",label:"Plan inversor",color:"#5b8dee"},{key:"omaha_gold",label:"Omaha Gold",color:"#c6a14b"},{key:"omaha_platinum",label:"Omaha Platinum",color:"#94a3b8"},{key:"clases",label:"Clases",color:"#34d399"},{key:"publicidad",label:"Publicidad",color:"#f97316"}];
+  const slices=[{key:"mensual",label:"Plan trader",color:t.accent},{key:"anual",label:"Plan inversor",color:"#5b8dee"},{key:"omaha_gold",label:"Omaha Gold",color:"#c6a14b"},{key:"omaha_platinum",label:"Omaha Platinum",color:"#94a3b8"},{key:"clases",label:"Clases",color:"#34d399"},{key:"publicidad",label:"Publicidad",color:"#f97316"},{key:"qubits",label:"Qubits",color:"#a78bfa"}];
   const total=slices.reduce((a,s)=>a+safeNum(breakdown[s.key]),0);
   if(total===0)return(<div style={S.card}><h3 style={{marginTop:0,color:t.text,fontWeight:700,fontSize:16,marginBottom:12}}>{title}</h3><div style={{color:t.textMuted}}>Sin datos disponibles.</div></div>);
   const CX=90,CY=90,R=72,RI=40;let angle=-Math.PI/2;
@@ -1977,7 +1982,7 @@ function PieChart({breakdown,title,t}){
       <h3 style={{marginTop:0,color:t.text,fontWeight:700,fontSize:16,marginBottom:16}}>{title}</h3>
       <div style={{display:"flex",alignItems:"center",gap:24,flexWrap:"wrap"}}>
         <svg viewBox="0 0 180 180" style={{width:170,flexShrink:0}}>
-          {paths.map(p=>(<path key={p.key} d={p.d} fill={p.color} opacity={hov&&hov!==p.key?.35:1} style={{cursor:"pointer",transition:"opacity 0.15s"}} onMouseEnter={()=>setHov(p.key)} onMouseLeave={()=>setHov(null)}/>))}
+          {paths.length===1?<circle cx={CX} cy={CY} r={(R+RI)/2} fill="none" stroke={paths[0].color} strokeWidth={R-RI}/>:paths.map(p=>(<path key={p.key} d={p.d} fill={p.color} opacity={hov&&hov!==p.key?.35:1} style={{cursor:"pointer",transition:"opacity 0.15s"}} onMouseEnter={()=>setHov(p.key)} onMouseLeave={()=>setHov(null)}/>))}
           <text x={CX} y={CY-7} textAnchor="middle" fontSize="12" fontWeight="700" fill={t.textMuted}>TOTAL</text>
           <text x={CX} y={CY+10} textAnchor="middle" fontSize="14" fontWeight="800" fill={t.accent}>{total}</text>
         </svg>
@@ -2234,6 +2239,7 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
   const isClases=normalizeServicio(form.servicio)==="clases";
   const isPublicidad=normalizeServicio(form.servicio)==="publicidad";
   const isAnual=normalizeServicio(form.servicio)==="anual";
+  const isQubits=normalizeServicio(form.servicio)==="qubits";
   useEffect(()=>{
     if(!isModal)return;
     const onKey=e=>{if(e.key==="Escape")onCancelar?.();};
@@ -2256,22 +2262,23 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
         </Field>
         {/* Servicio al lado del nombre — así el usuario elige clases antes de ver el campo email */}
         <Field label="Servicio" t={t}>
-          <select style={S.input} value={form.servicio} onChange={e=>{const s=e.target.value;const sinEmail=["clases","publicidad"].includes(normalizeServicio(s));setForm({...form,servicio:s,monto:svcAmount(s),duracion_dias:svcDuration(s),email:sinEmail?"":form.email,deuda_restante:normalizeServicio(s)==="anual"?form.deuda_restante:0});}}>
+          <select style={S.input} value={form.servicio} onChange={e=>{const s=e.target.value;const sinEmail=["clases","publicidad","qubits"].includes(normalizeServicio(s));setForm({...form,servicio:s,monto:svcAmount(s),duracion_dias:svcDuration(s),email:sinEmail?"":form.email,deuda_restante:normalizeServicio(s)==="anual"?form.deuda_restante:0});}}>
             {!isOmaha(originalServicio)&&<><option value="mensual">Plan trader</option><option value="anual">Plan inversor</option><option value="clases">Clases</option><option value="publicidad">Publicidad</option></>}
             {(!isModal||isOmaha(originalServicio))&&<><option value="omaha_gold">Omaha Gold</option><option value="omaha_platinum">Omaha Platinum</option></>}
+            {!isModal&&<option value="qubits">Qubits — pago único de por vida</option>}
           </select>
         </Field>
         {/* Email solo para planes — clases no lo necesita */}
-        {!isClases&&!isPublicidad&&(
+        {!isClases&&!isPublicidad&&!isQubits&&(
           <Field label="Email" t={t}>
             <input style={S.input} placeholder="correo@ejemplo.com" readOnly={isModal&&isOmaha(originalServicio)} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/>
           </Field>
         )}
-        <Field label={isPublicidad?"Fecha de pago":isModal?"Fecha de renovación":"Fecha de inicio"} t={t}>
+        <Field label={isPublicidad||isQubits?"Fecha de pago":isModal?"Fecha de renovación":"Fecha de inicio"} t={t}>
           <input type="date" style={{...S.input,colorScheme:t.dark?"dark":"light",WebkitAppearance:t.dark?"none":undefined,appearance:t.dark?"none":undefined}} value={form.fecha_inicio} onChange={e=>setForm({...form,fecha_inicio:e.target.value})}/>
         </Field>
         <Field label="Monto (USD)" t={t}>
-          <input type="number" style={S.input} placeholder="0" min={isOmaha(form.servicio)?0:undefined} step={isOmaha(form.servicio)?0.01:undefined} value={form.monto} onChange={e=>setForm({...form,monto:e.target.value})}/>
+          <input type="number" style={S.input} placeholder="0" min={isOmaha(form.servicio)?0:undefined} step={isOmaha(form.servicio)?0.01:undefined} readOnly={isQubits} value={form.monto} onChange={e=>setForm({...form,monto:e.target.value})}/>
         </Field>
         <Field label="Método de pago" t={t}>
           <select style={S.input} value={metodoPagoValido(form.metodo_pago)} onChange={e=>setForm({...form,metodo_pago:e.target.value})}>
@@ -2279,7 +2286,7 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
             {METODOS_PAGO.map(m=><option key={m} value={m}>{m}</option>)}
           </select>
         </Field>
-        {!isClases&&!isPublicidad&&(
+        {!isClases&&!isPublicidad&&!isQubits&&(
           <Field label="Duración (días)" t={t}>
             <input type="number" style={S.input} placeholder="30" readOnly={isOmaha(form.servicio)} value={form.duracion_dias} onChange={e=>setForm({...form,duracion_dias:e.target.value})}/>
           </Field>
@@ -2301,10 +2308,11 @@ function ClienteForm({title,subtitle,form,setForm,onGuardar,onCancelar,guardando
           <input style={S.input} placeholder="Observaciones opcionales" value={form.notas} onChange={e=>setForm({...form,notas:e.target.value})}/>
         </Field>
       </div>
+      {isQubits&&<div style={{marginTop:16,color:t.textMuted,fontSize:13}}>Pago único de USD 1.000, sin vencimiento ni renovación. Solo registra el ingreso; los accesos se gestionan manualmente.</div>}
       {isOmaha(form.servicio)&&!omahaEnabled&&<div role="status" style={{marginTop:16,color:t.textMuted,fontSize:13}}>Omaha One: integración pendiente de activación. Podés consultar el plan, pero todavía no registrar ventas.</div>}
       <div style={{marginTop:24,display:"flex",justifyContent:"flex-end",gap:10,paddingTop:18,borderTop:`1px solid ${t.tdBorder}`}}>
         {isModal&&<button onClick={onCancelar} style={btn(false)}>Cancelar</button>}
-        <button disabled={guardando||(isOmaha(form.servicio)&&!omahaEnabled)} style={{...btn(false,true),opacity:guardando||(isOmaha(form.servicio)&&!omahaEnabled)?0.55:1}} onClick={onGuardar}>{guardando?"Guardando...":isModal?"Confirmar renovación":"Guardar cliente"}</button>
+        <button disabled={guardando||(isOmaha(form.servicio)&&!omahaEnabled)} style={{...btn(false,true),opacity:guardando||(isOmaha(form.servicio)&&!omahaEnabled)?0.55:1}} onClick={onGuardar}>{guardando?"Guardando...":isModal?"Confirmar renovación":isQubits?"Registrar venta":"Guardar cliente"}</button>
       </div>
     </div>
   );
@@ -3264,11 +3272,11 @@ export default function App(){
     const nombre=f.nombre.trim();const emailVal=normalizarEmailAcceso(f.email);
     if(!nombre){toast.error(servicio==="publicidad"?"Falta la empresa":"Falta el nombre y apellido");return null;}
     // Email solo requerido para planes — clases/publicidad no lo necesitan
-    if(!["clases","publicidad"].includes(servicio)){
+    if(!["clases","publicidad","qubits"].includes(servicio)){
       const emailCheck=validarEmailAcceso(emailVal);
       if(!emailCheck.ok){toast.error(emailCheck.error);return null;}
     }
-    if(!["clases","publicidad"].includes(servicio)&&Number(f.duracion_dias||0)<=0){toast.error("Falta la duración en días");return null;}
+    if(!["clases","publicidad","qubits"].includes(servicio)&&Number(f.duracion_dias||0)<=0){toast.error("Falta la duración en días");return null;}
     if(!metodoPagoValido(f.metodo_pago)){toast.error("Falta el método de pago");return null;}
     return{nombre,email:emailVal};
   }
@@ -3310,7 +3318,7 @@ export default function App(){
   function dedupeIngresosDuplicados(arr=[]){
     const kept=[];
     (arr||[]).forEach(i=>{
-      if(isOmaha(i.servicio)){if(!kept.some(k=>String(k.id)===String(i.id)))kept.push(i);return;}
+      if(isOmaha(i.servicio)||normalizeServicio(i.servicio)==="qubits"){if(!kept.some(k=>String(k.id)===String(i.id)))kept.push(i);return;}
       const key=ingresoDupKey(i);
       const creado=i?.created_at||i?.updated_at||i?.fecha_pago;
       const dup=kept.find(k=>ingresoDupKey(k)===key&&minutesBetweenDates(creado,k?.created_at||k?.updated_at||k?.fecha_pago)<=10);
@@ -3337,6 +3345,7 @@ export default function App(){
       const creado=m?.created_at||d?.fecha;
       const dup=kept.find(k=>{
         const kd=k?.detalle||{};
+        if(d.ingreso_id&&kd.ingreso_id&&!d.cliente_id&&!kd.cliente_id&&String(d.ingreso_id)!==String(kd.ingreso_id))return false;
         return k?.tipo==="caja"&&kd?.concepto==="movimiento"&&cajaDupKey(k)===key&&minutesBetweenDates(creado,k?.created_at||kd?.fecha)<=10;
       });
       if(!dup)kept.push(m);
@@ -3483,6 +3492,7 @@ export default function App(){
     const dupLocal=(cajaMovimientos||[]).some(m=>{
       const d=m?.detalle||{};
       if(m?.tipo!=="caja"||d?.concepto!=="movimiento")return false;
+      if(ingresoId&&d.ingreso_id&&origen==="venta Qubits")return String(ingresoId)===String(d.ingreso_id);
       return cajaDupKey({detalle:{fecha:f,recibe:quien,monto:montoNum,cliente_id:clienteId||null,nombre:nombre||"",origen:origen||"venta"}})===cajaDupKey(m)&&minutesBetweenDates(new Date().toISOString(),m?.created_at||d?.fecha)<=10;
     });
     if(dupLocal)return null;
@@ -3545,7 +3555,32 @@ export default function App(){
       toast.success(data.duplicate?"Venta Omaha ya registrada: sin duplicar":"Venta Omaha registrada. Acceso pendiente de confirmación.");await refetch();const status=await supabase.rpc("omaha_status");if(status.data)setOmahaStatus(status.data);return true;
     }catch(e){toast.error("No se pudo confirmar la venta Omaha");return false;}finally{actionLocks.current.delete(key);}
   }
+  async function guardarVentaQubits(){
+    const v=validateForm(form);if(!v)return;
+    const lock="venta-qubits";if(actionLocks.current.has(lock))return;
+    actionLocks.current.add(lock);setGuardando(true);
+    try{
+      const fecha=fechaIngresoDesdeFormulario(form),monto=svcAmount("qubits"),recibe=form.vendedor||"Cristian";
+      const pendiente=ventaPendienteTransferencia(recibe);
+      const payload=buildIng(null,v.nombre,"","qubits",monto,fecha,form.notas,{recibe,pendiente},form.metodo_pago);
+      const {data:ing,error}=await supabase.from("ingresos").insert([payload]).select().single();
+      if(error||!ing){toast.error("No se pudo registrar la venta Qubits");return;}
+      setIngresos(prev=>[ing,...prev.filter(i=>String(i.id)!==String(ing.id))]);
+      setShowForm(false);setForm(FORM_DEF);
+      try{
+        if(pendiente){
+          const nota=await registrarVentaPendiente({clienteId:null,ingresoId:ing.id,nombre:v.nombre,servicio:"qubits",monto,fecha,vendedor:recibe,origen:"venta Qubits"});
+          if(!nota)toast.error("Venta registrada, pero no se pudo guardar el pendiente de recepción");
+        }else await registrarCajaDesdeVenta({fecha,monto,recibe,nombre:v.nombre,clienteId:null,origen:"venta Qubits",ingresoId:ing.id});
+        await logH(user?.email,"registró venta Qubits","ingreso",ing.id,{nombre:v.nombre,servicio:"qubits",monto,recibe,pendiente_transferencia:pendiente,ingreso_id:ing.id});
+      }catch(err){console.warn("Venta Qubits registrada, error en Caja",err);toast.error("Venta registrada, revisá la recepción en Caja");}
+      toast.success("Venta Qubits registrada: USD 1.000");
+      await refetch();
+    }catch(err){console.error(err);toast.error("No se pudo confirmar la venta Qubits");}
+    finally{actionLocks.current.delete(lock);setGuardando(false);}
+  }
   async function guardarCliente(){
+    if(normalizeServicio(form.servicio)==="qubits"){await guardarVentaQubits();return;}
     if(isOmaha(form.servicio)){setGuardando(true);try{if(await guardarVentaOmaha(form)){setShowForm(false);setForm(FORM_DEF);}}finally{setGuardando(false);}return;}
     const v=validateForm(form);if(!v)return;
     setGuardando(true);
@@ -3757,12 +3792,10 @@ export default function App(){
     // que pertenecían a ese ingreso puntual. Esto evita que, por ejemplo,
     // una renovación de clases borrada siga apareciendo como movimiento real.
     let notasClienteEliminadas=0;
-    if(ing?.cliente_id){
+    if(ing?.cliente_id||normalizeServicio(ing?.servicio)==="qubits"){
       try{
-        const{data:notasDelCliente}=await supabase
-          .from("notas_cliente")
-          .select("id,detalle")
-          .eq("cliente_id",ing.cliente_id);
+        const consultaNotas=supabase.from("notas_cliente").select("id,detalle");
+        const{data:notasDelCliente}=await (ing?.cliente_id?consultaNotas.eq("cliente_id",ing.cliente_id):consultaNotas.eq("detalle->>ingreso_id",String(id)));
         const idsNotasIngreso=(notasDelCliente||[])
           .filter(n=>String(n?.detalle?.ingreso_id||"")===String(id))
           .map(n=>n.id)
@@ -3795,6 +3828,10 @@ export default function App(){
 
     // Actualizar estado local inmediatamente sin recargar
     setIngresos(prev=>prev.filter(i=>i.id!==id));
+    if(normalizeServicio(ing?.servicio)==="qubits"){
+      setVentasPendientesNotas(prev=>prev.filter(n=>String(n.detalle?.ingreso_id||"")!==String(id)));
+      setTransferenciasRecibidas(prev=>prev.filter(n=>String(n.detalle?.ingreso_id||"")!==String(id)));
+    }
     if(movimientosCajaRelacionados.length){
       setCajaMovimientos(prev=>prev.filter(m=>!movimientosCajaRelacionados.some(x=>String(x.id)===String(m.id))));
     }
@@ -4205,7 +4242,11 @@ export default function App(){
       const ult=[...(ingresos||[])].filter(i=>String(i.cliente_id||"")===String(c.id)).sort((a,b)=>String(b.fecha_pago||"").localeCompare(String(a.fecha_pago||""))||String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
       return !(ult?.id&&clavesNotas.has(String(ult.id)));
     });
-    return [...desdeNotas,...legacy].sort((a,b)=>String(b.fecha_inicio||b.created_at||"").localeCompare(String(a.fecha_inicio||a.created_at||"")));
+    // Qubits no tiene cliente operativo. Si falló la nota de pendiente, recuperar por el ingreso exacto.
+    const qubitsSinNota=(ingresos||[]).filter(i=>normalizeServicio(i.servicio)==="qubits"&&!clavesNotas.has(String(i.id))&&!recibidas.has(String(i.id))&&recepcionActualDesdeIngreso(i).pendiente).map(i=>({
+      id:String(i.id),cliente_id:null,ingreso_id:String(i.id),pendiente_id:null,fromPendingNote:true,nombre:i.cliente_nombre||"Sin nombre",email:"",servicio:"qubits",monto:safeNum(i.monto),vendedor:recepcionActualDesdeIngreso(i).recibe,fecha_inicio:i.fecha_pago,created_at:i.created_at
+    }));
+    return [...desdeNotas,...qubitsSinNota,...legacy].sort((a,b)=>String(b.fecha_inicio||b.created_at||"").localeCompare(String(a.fecha_inicio||a.created_at||"")));
   },[ventasPendientesNotas,transferenciasRecibidas,ingresos,computed]);
 
   // Hay clientes con más de una venta pendiente: cada check representa una venta única.
@@ -4259,7 +4300,8 @@ export default function App(){
     // Solo actualizamos el estado operativo del cliente si esa venta pendiente sigue siendo
     // el estado actual. Si el cliente renovó después por Cristian/Bahiano, NO tocamos
     // ese estado: solo saldamos la venta vieja de Luigi.
-    const clienteActual=(clientes||[]).find(c=>String(c.id)===String(id));
+    const clienteId=cliente?.fromPendingNote?(cliente.cliente_id||ingresoRelacionado?.cliente_id||null):id;
+    const clienteActual=clienteId?(clientes||[]).find(c=>String(c.id)===String(clienteId)):null;
     const debeActualizarCliente=clienteActual&&String(clienteActual.vendedor||"")===String(vendedorOriginal)&&clienteActual.transferido!==true&&String(clienteActual.transferido)!=="true";
     if(debeActualizarCliente){
       const{error}=await supabase.from("clientes").update({transferido:true,vendedor:recibeCaja}).eq("id",id);
@@ -4275,7 +4317,7 @@ export default function App(){
       usuario_email:user?.email||"—",
       tipo:"caja",
       contenido:`Caja diaria: ${recibeCaja} recibió USD ${montoRecibido} · Transferencia de ${vendedorOriginal} · Venta: ${cliente?.nombre||ingresoRelacionado?.cliente_nombre||""}`,
-      detalle:{concepto:"movimiento",origen:`recepción de ${vendedorOriginal}`,fecha:fechaRecepcion,recibe:recibeCaja,monto:montoRecibido,nombre:cliente?.nombre||ingresoRelacionado?.cliente_nombre||"",cliente_id:id||cliente?.cliente_id||null,ingreso_id:ingresoRelacionado?.id||cliente?.ingreso_id||null,vendedor_original:vendedorOriginal,pendiente_id:cliente?.pendiente_id||null}
+      detalle:{concepto:"movimiento",origen:`recepción de ${vendedorOriginal}`,fecha:fechaRecepcion,recibe:recibeCaja,monto:montoRecibido,nombre:cliente?.nombre||ingresoRelacionado?.cliente_nombre||"",cliente_id:clienteId||null,ingreso_id:ingresoRelacionado?.id||cliente?.ingreso_id||null,vendedor_original:vendedorOriginal,pendiente_id:cliente?.pendiente_id||null}
     };
     const{data:cajaCreada,error:cajaError}=await supabase.from("notas_cliente").insert([cajaPayload]).select().single();
     if(cajaError){toast.error("Se marcó recibido, pero no se pudo sumar a Caja");}
@@ -4298,14 +4340,14 @@ export default function App(){
 
     const reciboNota={
       id:`tmp-recibo-${Date.now()}`,
-      cliente_id:id,
+      cliente_id:clienteId,
       created_at:new Date().toISOString(),
       tipo:"pago",
       contenido:`${recibeCaja} recibió transferencia de ${vendedorOriginal}. Venta: ${cliente?.nombre||ingresoRelacionado?.cliente_nombre||""} · Monto: USD ${montoRecibido}`,
       detalle:{vendedor:vendedorOriginal,recibe_final:recibeCaja,fecha_recepcion:fechaRecepcion,monto:montoRecibido,ingreso_id:ingresoRelacionado?.id||cliente?.ingreso_id||null,caja_id:cajaCreada?.id||null,pendiente_id:cliente?.pendiente_id||null}
     };
-    await logH(user?.email,"recibió transferencia","cliente",id,{nombre:cliente?.nombre||ingresoRelacionado?.cliente_nombre||"",vendedor:vendedorOriginal,recibe_final:recibeCaja,fecha_recepcion:fechaRecepcion,monto:montoRecibido,ingreso_id:ingresoRelacionado?.id||cliente?.ingreso_id||null,caja_id:cajaCreada?.id||null,pendiente_id:cliente?.pendiente_id||null});
-    const notaPago=await logNC(id,user?.email,"pago",reciboNota.contenido,reciboNota.detalle);
+    await logH(user?.email,"recibió transferencia",clienteId?"cliente":"ingreso",clienteId||ingresoRelacionado?.id||null,{nombre:cliente?.nombre||ingresoRelacionado?.cliente_nombre||"",vendedor:vendedorOriginal,recibe_final:recibeCaja,fecha_recepcion:fechaRecepcion,monto:montoRecibido,ingreso_id:ingresoRelacionado?.id||cliente?.ingreso_id||null,caja_id:cajaCreada?.id||null,pendiente_id:cliente?.pendiente_id||null});
+    const notaPago=await logNC(clienteId,user?.email,"pago",reciboNota.contenido,reciboNota.detalle);
     setTransferenciasRecibidas(prev=>[notaPago||reciboNota,...prev]);
     if(cliente?.pendiente_id)setVentasPendientesNotas(prev=>prev.filter(n=>String(n.id)!==String(cliente.pendiente_id)));
     if(!omitirRefetch)await refetch();
@@ -4598,7 +4640,7 @@ export default function App(){
         return true;
       });
       let pendienteCreada=false;
-      if(!pendientesMismoIngreso.length&&clienteId){
+      if(!pendientesMismoIngreso.length&&(clienteId||normalizeServicio(ing.servicio)==="qubits")){
         const nueva=await registrarVentaPendiente({
           clienteId,
           ingresoId,
@@ -4849,6 +4891,8 @@ export default function App(){
   const dashStats=useMemo(()=>({
     ingMes,
     ventasMes:curMI.length,
+    ventasOmaha:curMI.filter(i=>isOmaha(i.servicio)).length,
+    ventasQubits:curMI.filter(i=>normalizeServicio(i.servicio)==="qubits").length,
     bkMes:buildBreakdown(curMI),
     // Total histórico calculado igual que el resumen mensual: marzo 2026 en adelante.
     bkTotal:buildBreakdown(ingresosDesdeMarzo)
@@ -4866,6 +4910,8 @@ export default function App(){
   const graphStats=useMemo(()=>({
     ingMes:graphIngMes,
     ventasMes:graphMI.length,
+    ventasOmaha:graphMI.filter(i=>isOmaha(i.servicio)).length,
+    ventasQubits:graphMI.filter(i=>normalizeServicio(i.servicio)==="qubits").length,
     bkMes:buildBreakdown(graphMI),
     bkTotal:buildBreakdown(ingresosDesdeMarzo),
     metodosMes:buildMetodoPagoBreakdown(graphMI),
@@ -4885,7 +4931,7 @@ export default function App(){
     ingresosDesdeMarzo.forEach(i=>{
       if(!i.fecha_pago)return;
       const key=monthKey(i.fecha_pago);
-      if(!map.has(key))map.set(key,{key,mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,total:0,vM:0,vA:0,vC:0,vP:0,vG:0,vO:0});
+      if(!map.has(key))map.set(key,{key,mensual:0,anual:0,clases:0,publicidad:0,omaha_gold:0,omaha_platinum:0,qubits:0,total:0,vM:0,vA:0,vC:0,vP:0,vG:0,vO:0,vQ:0});
       const r=map.get(key);const m=Number(i.monto||0);
       const servicio=normalizeServicio(i.servicio);
       if(servicio==="mensual"){r.mensual+=m;r.vM++;}
@@ -4894,6 +4940,7 @@ export default function App(){
       else if(servicio==="publicidad"){r.publicidad+=m;r.vP++;}
       else if(servicio==="omaha_gold"){r.omaha_gold+=m;r.vG++;}
       else if(servicio==="omaha_platinum"){r.omaha_platinum+=m;r.vO++;}
+      else if(servicio==="qubits"){r.qubits+=m;r.vQ++;}
       r.total+=m;
     });
     return Array.from(map.values()).sort((a,b)=>a.key.localeCompare(b.key));
@@ -4939,7 +4986,7 @@ export default function App(){
       const notas=notasPorCliente.get(String(i.cliente_id||""))||[];
       const monto=safeNum(i.monto);
       const ingresoId=String(i.id||"");
-      const nota=notas.find(n=>String(n.detalle?.ingreso_id||"")===ingresoId)||notas.find(n=>{
+      const nota=(transferenciasRecibidas||[]).find(n=>String(n.detalle?.ingreso_id||"")===ingresoId)||notas.find(n=>{
         const d=n.detalle||{};
         const mismoVendedor=!d.vendedor||String(d.vendedor)===receptor;
         const mismoMonto=!d.monto||safeNum(d.monto)===monto;
@@ -4947,7 +4994,7 @@ export default function App(){
       })||null;
 
       if(nota){
-        return{recibido:true,fecha:dateOnly(nota.detalle?.fecha)||nota.created_at||i.fecha_pago};
+        return{recibido:true,fecha:dateOnly(nota.detalle?.fecha_recepcion)||dateOnly(nota.detalle?.fecha)||nota.created_at||i.fecha_pago};
       }
 
       if(info.pendiente){
@@ -5200,7 +5247,7 @@ export default function App(){
   }),[ingresos,ingDesde,ingHasta]);
   const nuevosEsteMes=useMemo(()=>{
     const mk=monthKey(toISODate(today));
-    return new Set(ingresos.filter(i=>i.fecha_pago&&monthKey(i.fecha_pago)===mk&&ingresos.filter(j=>j.cliente_id===i.cliente_id).length===1).map(i=>i.cliente_id));
+    return new Set(ingresos.filter(i=>i.cliente_id!=null&&i.fecha_pago&&monthKey(i.fecha_pago)===mk&&ingresos.filter(j=>j.cliente_id===i.cliente_id).length===1).map(i=>i.cliente_id));
   },[ingresos]);
 
   const basePag=usePagination(filtered,PAGE.base);
@@ -5451,7 +5498,7 @@ export default function App(){
 
         {showForm&&(
           <div style={{marginBottom:24}}>
-            <ClienteForm title="Alta de cliente" form={form} setForm={setForm} onGuardar={guardarCliente} onCancelar={()=>setShowForm(false)} guardando={guardando} omahaEnabled={omahaStatus.enabled} t={t}/>
+            <ClienteForm title={form.servicio==="qubits"?"Registrar venta Qubits":"Alta de cliente"} form={form} setForm={setForm} onGuardar={guardarCliente} onCancelar={()=>setShowForm(false)} guardando={guardando} omahaEnabled={omahaStatus.enabled} t={t}/>
           </div>
         )}
 
@@ -5598,7 +5645,7 @@ export default function App(){
           <div style={{display:"grid",gap:24}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:14}}>
               <MetricCard title="Ingresos mes seleccionado" value={money(graphIngMes)} accent trend={graphTrendMes} sub={graphTrendMes!=null?`vs mes anterior (USD ${graphIngMesAnt})`:monthLabel(graphMonth)} t={t}/>
-              <MetricCard title="Ventas mes seleccionado" value={graphStats.ventasMes} t={t}/>
+              <MetricCard title="Ventas mes seleccionado" value={graphStats.ventasMes} sub={`Omaha: ${graphStats.ventasOmaha} · Qubits: ${graphStats.ventasQubits}`} t={t}/>
               <MetricCard title="Seminario Cripto" value={membershipGroups.seminario.size} subValue={`${membershipGroups.seminarioActivos.size} activos`} t={t}/>
               <MetricCard title="Solo Omaha One" value={membershipGroups.onlyOmaha.size} t={t}/>
               <MetricCard title="Ventas por día" value={`${graphVentaPromedioDia}`} sub="ventas registradas ÷ días del mes" t={t}/>
@@ -5620,7 +5667,7 @@ export default function App(){
             {(()=>{
               const hoy=getToday();
               const data=resumenConTrend.map(r=>{
-                const ventasMes=(r.vM||0)+(r.vA||0)+(r.vC||0)+(r.vP||0)+(r.vG||0)+(r.vO||0);
+                const ventasMes=(r.vM||0)+(r.vA||0)+(r.vC||0)+(r.vP||0)+(r.vG||0)+(r.vO||0)+(r.vQ||0);
                 // Para el mes actual usar días transcurridos, para meses pasados usar días del mes.
                 const [y,m]=r.key.split("-");
                 const esMesActual=r.key===graphMonth;
@@ -5750,7 +5797,7 @@ export default function App(){
                         <div style={{height:8,background:t.barBg,borderRadius:999,overflow:"hidden"}}>
                           <div style={{width:`${pct}%`,height:"100%",background:t.accentGrad,borderRadius:999}}/>
                         </div>
-                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP} · Gold: {r.vG} · Platinum: {r.vO}</div>
+                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP} · Omaha: {r.vG+r.vO} (Gold: {r.vG} · Platinum: {r.vO}) · Qubits: {r.vQ}</div>
                       </div>
                     );
                   })}
@@ -5765,7 +5812,7 @@ export default function App(){
           <div style={{display:"grid",gap:24}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:14}}>
               <MetricCard title="Ingresos del mes" value={money(ingMes)} accent trend={trendMes} t={t}/>
-              <MetricCard title="Ventas del mes" value={dashStats.ventasMes} t={t}/>
+              <MetricCard title="Ventas del mes" value={dashStats.ventasMes} sub={`Omaha: ${dashStats.ventasOmaha} · Qubits: ${dashStats.ventasQubits}`} t={t}/>
               <MetricCard title="Seminario Cripto" value={membershipGroups.seminario.size} subValue={`${membershipGroups.seminarioActivos.size} activos`} t={t}/>
               <MetricCard title="Solo Omaha One" value={membershipGroups.onlyOmaha.size} t={t}/>
               <MetricCard title="Ventas por día" value={`${ventaPromedioDia}`} sub="ventas registradas ÷ días transcurridos" t={t}/>
@@ -6196,7 +6243,7 @@ export default function App(){
                 <h3 style={{marginTop:0,color:t.text,fontWeight:800,fontSize:18,marginBottom:16}}>Resumen mensual</h3>
                 <div className="sc-table-wrap" style={{overflowX:"auto"}}>
                   <table style={S.table}>
-                    <thead><TableHeader cols={["Mes","Plan trader","Plan inversor","Omaha Gold","Omaha Platinum","Clases","Total","Tendencia"]} t={t}/></thead>
+                    <thead><TableHeader cols={["Mes","Plan trader","Plan inversor","Omaha Gold","Omaha Platinum","Clases","Publicidad","Qubits","Total","Tendencia"]} t={t}/></thead>
                     <tbody>
                       {resumenConTrend.map(r=>(
                         <tr key={r.key}>
@@ -6204,6 +6251,8 @@ export default function App(){
                           <td style={S.td}>USD {r.mensual}</td>
                           <td style={S.td}>USD {r.anual}</td><td style={S.td}>USD {r.omaha_gold}</td><td style={S.td}>USD {r.omaha_platinum}</td>
                           <td style={S.td}>USD {r.clases}</td>
+                          <td style={S.td}>USD {r.publicidad}</td>
+                          <td style={S.td}>USD {r.qubits}</td>
                           <td style={{...S.td,fontWeight:800,color:t.accent}}>USD {r.total}</td>
                           <td style={S.td}>
                             {r.trend!=null&&<span style={{fontSize:12,fontWeight:700,color:r.trend>0?"#22c55e":r.trend<0?"#ef4444":t.textMuted}}>{r.trend>0?"↑":r.trend<0?"↓":"→"} {Math.abs(r.trend)}%</span>}
@@ -6231,7 +6280,7 @@ export default function App(){
                         <div style={{height:8,background:t.barBg,borderRadius:999,overflow:"hidden"}}>
                           <div style={{width:`${pct}%`,height:"100%",background:t.accentGrad,borderRadius:999}}/>
                         </div>
-                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP} · Gold: {r.vG} · Platinum: {r.vO}</div>
+                        <div style={{marginTop:5,color:t.textMuted,fontSize:12}}>Mensuales: {r.vM} · Anuales: {r.vA} · Clases: {r.vC} · Publicidad: {r.vP} · Omaha: {r.vG+r.vO} (Gold: {r.vG} · Platinum: {r.vO}) · Qubits: {r.vQ}</div>
                       </div>
                     );
                   })}
